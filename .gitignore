@@ -1,0 +1,65 @@
+# Poketa spec & AI instructions
+poketa.md
+
+# Private/sensitive data
+*.keystore
+*.jks
+*.p12
+*.pfx
+secrets.properties
+local.properties
+*.pem
+*.key
+*.crt
+
+# Android build outputs
+build/
+app/build/
+*.apk
+*.ap_
+*.aab
+*.aar
+
+# Gradle
+.gradle/
+gradle/
+gradlew
+gradlew.bat
+gradle-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Kotlin
+*.kt.metadata
+
+# Room/DB
+*.db
+*.db-journal
+*.db-wal
+
+# Logs
+*.log
+
+# Test outputs
+test-results/
+coverage/
+
+# Backup files
+*.bak
+*.backup
+*.orig
+
+# Temporary files
+*.tmp
+*.temp
