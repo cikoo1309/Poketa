@@ -70,6 +70,7 @@ class PoketaViewModel(application: Application) : AndroidViewModel(application) 
     private val _asking = MutableStateFlow(false)
     val asking: StateFlow<Boolean> = _asking.asStateFlow()
     private var nextChatId = 1L
+    private var newTransactionInFlight = false
 
     fun clearMessage() {
         _message.value = null
@@ -146,11 +147,29 @@ class PoketaViewModel(application: Application) : AndroidViewModel(application) 
         date: LocalDate,
         description: String?,
         onDone: () -> Unit = {}
-    ) = launchOp(if (editId == null) "Transaksi disimpan" else "Transaksi diperbarui", onDone) {
+    ) {
         if (editId == null) {
-            repo.addTransaction(type, amount, categoryId, date, description)
-        } else {
-            repo.updateTransaction(editId, type, amount, categoryId, date, description)
+            if (newTransactionInFlight) return
+            newTransactionInFlight = true
+        }
+        viewModelScope.launch {
+            try {
+                val result = if (editId == null) {
+                    repo.addTransaction(type, amount, categoryId, date, description)
+                } else {
+                    repo.updateTransaction(editId, type, amount, categoryId, date, description)
+                }
+                when (result) {
+                    is OpResult.Success -> {
+                        onDone()
+                        toast(if (editId == null) "Transaksi disimpan" else "Transaksi diperbarui")
+                        afterMutation()
+                    }
+                    is OpResult.Failure -> toast(result.message)
+                }
+            } finally {
+                if (editId == null) newTransactionInFlight = false
+            }
         }
     }
 

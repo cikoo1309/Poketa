@@ -12,6 +12,7 @@ data class LocalAnswer(
 )
 
 object LocalAssistant {
+    private val mutationIntent = Regex("(?i)\\b(?:catat(?:kan)?|tambah(?:kan)?|hapus(?:kan)?|ubah|edit|input)\\b")
 
     fun answer(question: String, snapshot: FinanceSnapshot): LocalAnswer {
         val q = question.lowercase(Locale.forLanguageTag("id-ID"))
@@ -38,6 +39,16 @@ object LocalAssistant {
                 "Halo! Aku asisten keuangan lokal Poketa. Saldo aktualmu saat ini ${Money.format(snapshot.actualBalance)} " +
                     "dan pengeluaran bersih bulan ini ${Money.format(snapshot.month.netExpenses)}. " +
                     "Kamu bisa bertanya soal saldo, pengeluaran, anggaran, tabungan, atau tagihan.",
+                sources
+            )
+        }
+
+        if (mutationIntent.containsMatchIn(q)) {
+            source("Panduan aplikasi")
+            return LocalAnswer(
+                "Aku belum bisa mengubah data keuangan langsung dari percakapan. Untuk mencatat transaksi gunakan tombol tambah di menu Transaksi, " +
+                    "untuk anggaran/tabungan/tagihan gunakan menu Rencana, dan untuk perubahan lain gunakan menu Pengaturan. " +
+                    "Kalau kamu ingin aku mengingat sesuatu, tulis \"ingat bahwa ...\" dan usulan memori akan muncul di Pusat Memori untuk kamu setujui.",
                 sources
             )
         }
@@ -243,16 +254,6 @@ object LocalAssistant {
                 append("Semua angka dihitung dari data yang tercatat di Poketa.")
             }
             return LocalAnswer(text.trim(), sources)
-        }
-
-        if (matchesAny(q, "catat", "tambah", "hapus", "ubah", "edit", "input")) {
-            source("Panduan aplikasi")
-            return LocalAnswer(
-                "Aku belum bisa mengubah data keuangan langsung dari percakapan. Untuk mencatat transaksi gunakan tombol tambah di menu Transaksi, " +
-                    "untuk anggaran/tabungan/tagihan gunakan menu Rencana, dan untuk perubahan lain gunakan menu Pengaturan. " +
-                    "Kalau kamu ingin aku mengingat sesuatu, tulis \"ingat bahwa ...\" dan usulan memori akan muncul di Pusat Memori untuk kamu setujui.",
-                sources
-            )
         }
 
         source("Panduan asisten lokal")

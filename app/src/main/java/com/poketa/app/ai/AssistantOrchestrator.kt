@@ -222,10 +222,12 @@ class AssistantOrchestrator(
         }
 
         val file = modelManager.fileFor(spec)
-        val memoryLines = memoryEngine.buildContext(10).map { "- [${it.type}] ${it.content}" }
-        val systemPrompt = PromptBuilder.systemPrompt(snapshot, memoryLines)
+        val memoryLines = memoryEngine.buildContext(PromptBudget.MAX_MEMORY_LINES).map { "- [${it.type}] ${it.content}" }
+        val basePrompt = PromptBuilder.systemPrompt(snapshot, emptyList())
+        val fitted = PromptBudget.fit(basePrompt, memoryLines, history, clean)
+        val systemPrompt = PromptBuilder.systemPrompt(snapshot, fitted.memoryLines)
         val raw = try {
-            liteRtEngine.generate(spec, file, systemPrompt, history, clean)
+            liteRtEngine.generate(spec, file, systemPrompt, fitted.history, clean)
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {

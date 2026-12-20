@@ -74,7 +74,7 @@ fun AssistantScreen(vm: PoketaViewModel, onOpenMemory: () -> Unit, onOpenModels:
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
 
-    val activeSpec = remember(settings.aiBackend, vm.chat.value) {
+    val activeSpec = remember(settings.aiBackend) {
         vm.container.modelManager.activeSpec(settings.aiBackend)
     }
     val subtitle = when {

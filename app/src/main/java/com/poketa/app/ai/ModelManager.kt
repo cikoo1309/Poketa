@@ -58,7 +58,11 @@ class ModelManager(private val context: Context) {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         val info = ActivityManager.MemoryInfo()
         am?.getMemoryInfo(info)
-        return if (info.totalMem > 0L) (info.totalMem / (1024.0 * 1024.0 * 1024.0)).toInt().coerceAtLeast(1) else 4
+        return if (info.totalMem > 0L) {
+            Math.round(info.totalMem / (1024.0 * 1024.0 * 1024.0)).toInt().coerceAtLeast(1)
+        } else {
+            4
+        }
     }
 
     fun activeSpec(backendPreference: String): ModelSpec? {
@@ -70,9 +74,9 @@ class ModelManager(private val context: Context) {
         val installed = installedSpecs()
         if (installed.isEmpty()) return null
         val ram = totalRamGb()
-        val fits = installed.filter { it.minRamGb <= ram + 1 }
-        val pool = fits.ifEmpty { installed }
-        return pool.minByOrNull { it.minRamGb * 1000L + it.sizeBytes / 1_000_000L }
+        return installed
+            .filter { it.minRamGb <= ram }
+            .minByOrNull { it.minRamGb * 1000L + it.sizeBytes / 1_000_000L }
     }
 
     fun startDownload(spec: ModelSpec, scope: CoroutineScope) {
@@ -113,6 +117,13 @@ class ModelManager(private val context: Context) {
         try {
             if (target.isFile && target.length() == spec.sizeBytes && sha256Of(target) == spec.sha256) {
                 _downloadState.value = DownloadState(message = "Model sudah terpasang")
+                return@withContext
+            }
+            if (!ModelDownloadPolicy.hasEnoughSpace(modelsDir.usableSpace, spec.sizeBytes)) {
+                _downloadState.value = DownloadState(
+                    modelId = spec.id,
+                    error = "Ruang penyimpanan tidak cukup untuk mengunduh model ini. Kosongkan beberapa ruang lalu coba lagi."
+                )
                 return@withContext
             }
             if (part.exists()) part.delete()

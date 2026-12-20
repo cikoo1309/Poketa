@@ -73,6 +73,10 @@ class LiteRtEngine(private val context: Context) {
         }
     }
 
+    suspend fun closeWhenIdle() {
+        mutex.withLock { closeQuietly() }
+    }
+
     fun closeQuietly() {
         runCatching { engine?.close() }
         engine = null

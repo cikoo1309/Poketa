@@ -12,4 +12,9 @@ class PoketaApplication : Application() {
         container = AppContainer(this)
         container.initializeAsync()
     }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (::container.isInitialized) container.onTrimMemory(level)
+    }
 }

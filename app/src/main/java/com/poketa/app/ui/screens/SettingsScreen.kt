@@ -37,6 +37,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +52,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.poketa.app.core.finance.FinanceCore
 import com.poketa.app.core.util.Money
 import com.poketa.app.ui.PoketaViewModel
@@ -95,6 +99,17 @@ fun SettingsScreen(
     ) { granted ->
         permissionGranted = granted || notificationsGranted(context)
         if (permissionGranted) vm.onNotificationPermissionChanged()
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                permissionGranted = notificationsGranted(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val actualBalance = remember(account, transactions) {
@@ -347,7 +362,7 @@ fun SettingsScreen(
             Text("Hapus semua data", style = MaterialTheme.typography.titleSmall, color = PoketaPalette.danger)
             Spacer(Modifier.height(4.dp))
             Text(
-                "Menghapus seluruh transaksi, anggaran, target tabungan, tagihan, wawasan, memori AI, model terunduh, dan preferensi. Kategori bawaan dibuat ulang, lalu kamu kembali ke layar awal.",
+                "Menghapus seluruh transaksi, anggaran, target tabungan, tagihan, wawasan, memori AI, dan preferensi. Kategori bawaan dibuat ulang, lalu kamu kembali ke layar awal. Model AI yang sudah diunduh tidak ikut terhapus dan dapat dihapus terpisah di menu Model AI lokal.",
                 style = MaterialTheme.typography.bodySmall,
                 color = PoketaPalette.inkSoft
             )
@@ -391,7 +406,7 @@ fun SettingsScreen(
     if (confirmWipe) {
         ConfirmDialog(
             title = "Hapus semua data Poketa?",
-            text = "Seluruh data keuangan, memori AI, model terunduh, dan preferensi akan dihapus permanen dari perangkat ini. Tindakan ini tidak dapat dibatalkan. Ekspor cadangan terlebih dahulu bila kamu masih membutuhkannya.",
+            text = "Seluruh data keuangan, memori AI, dan preferensi akan dihapus permanen dari perangkat ini. Model AI yang sudah diunduh tetap tersimpan. Tindakan ini tidak dapat dibatalkan. Ekspor cadangan terlebih dahulu bila kamu masih membutuhkannya.",
             confirmText = "Ya, hapus semuanya",
             danger = true,
             onConfirm = {

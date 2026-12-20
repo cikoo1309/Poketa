@@ -8,6 +8,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.poketa.app.PoketaApplication
+import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
 
 class InsightRefreshWorker(
@@ -22,6 +23,8 @@ class InsightRefreshWorker(
             container.preferences.setLastInsightScanEpochMillis(System.currentTimeMillis())
             container.proactiveNotifier.dispatchPendingInsights()
             Result.success()
+        } catch (e: CancellationException) {
+            throw e
         } catch (t: Throwable) {
             Result.retry()
         }

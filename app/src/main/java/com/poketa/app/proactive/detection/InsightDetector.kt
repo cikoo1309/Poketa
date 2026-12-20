@@ -12,6 +12,7 @@ import com.poketa.app.core.model.BudgetState
 import com.poketa.app.core.model.CategoryEntity
 import com.poketa.app.core.model.CategoryKind
 import com.poketa.app.core.model.GoalContributionEntity
+import com.poketa.app.core.model.GoalStatus
 import com.poketa.app.core.model.InsightKind
 import com.poketa.app.core.model.InsightPriority
 import com.poketa.app.core.model.SavingsGoalEntity
@@ -212,7 +213,7 @@ class InsightDetector {
     ): List<InsightDraft> {
         val result = ArrayList<InsightDraft>()
         for (goal in goals) {
-            if (goal.status != com.poketa.app.core.model.GoalStatus.ACTIVE) continue
+            if (goal.status == GoalStatus.ARCHIVED) continue
             val progress = FinanceCore.savingsProgress(goal, contributions)
             if (progress.saved <= 0L) continue
             val evidence = listOf(
@@ -238,7 +239,7 @@ class InsightDetector {
                     score = PriorityEngine.score(PriorityInputs(50, 40, 95, 85, 80)),
                     createdAt = now
                 )
-            } else {
+            } else if (goal.status == GoalStatus.ACTIVE) {
                 val milestone = when {
                     progress.percent >= 75 -> 75
                     progress.percent >= 50 -> 50

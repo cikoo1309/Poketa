@@ -1,5 +1,6 @@
 package com.poketa.app.di
 
+import android.content.ComponentCallbacks2
 import android.content.Context
 import androidx.room.withTransaction
 import com.poketa.app.ai.AssistantOrchestrator
@@ -52,6 +53,12 @@ class AppContainer(private val context: Context) {
                 proactiveNotifier.dispatchPendingInsights()
             }
             runCatching { ProactiveScheduler.schedule(appContext) }
+        }
+    }
+
+    fun onTrimMemory(level: Int) {
+        if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            appScope.launch { runCatching { liteRtEngine.closeWhenIdle() } }
         }
     }
 

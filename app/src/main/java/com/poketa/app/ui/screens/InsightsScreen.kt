@@ -133,7 +133,7 @@ fun InsightsScreen(vm: PoketaViewModel, onBack: () -> Unit) {
     dismissing?.let { insight ->
         ConfirmDialog(
             title = "Sembunyikan wawasan ini?",
-            text = "Wawasan \"${insight.title}\" akan disingkirkan. Jika kondisinya masih berlanjut, Poketa dapat memunculkannya lagi setelah kondisinya berubah.",
+            text = "Wawasan \"${insight.title}\" akan disembunyikan dari daftar. Wawasan dengan kondisi yang sama tidak akan muncul lagi pada periode yang sama.",
             confirmText = "Sembunyikan",
             onConfirm = {
                 dismissing = null
