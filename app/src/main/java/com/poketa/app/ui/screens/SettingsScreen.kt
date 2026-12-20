@@ -36,8 +36,10 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -305,10 +307,19 @@ fun SettingsScreen(
                 }
             )
             if (settings.soundEnabled) {
-                Slider(
+                val volumeState = rememberSliderState(
                     value = settings.soundVolume,
-                    onValueChange = { value -> vm.editPrefs { setSoundVolume(value) } },
-                    valueRange = 0f..1f,
+                    trackRange = 0f..1f
+                )
+                LaunchedEffect(settings.soundVolume) {
+                    if (volumeState.value != settings.soundVolume) volumeState.value = settings.soundVolume
+                }
+                Slider(
+                    state = volumeState,
+                    onValueChange = { value ->
+                        volumeState.value = value
+                        vm.editPrefs { setSoundVolume(value) }
+                    },
                     colors = SliderDefaults.colors(
                         thumbColor = PoketaPalette.limeDeep,
                         activeTrackColor = PoketaPalette.limeDeep,

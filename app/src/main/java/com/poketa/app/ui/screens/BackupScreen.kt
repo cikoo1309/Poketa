@@ -10,17 +10,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.maxLengthTrim
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.poketa.app.ui.PoketaViewModel
 import com.poketa.app.ui.components.ConfirmDialog
@@ -134,10 +137,13 @@ fun BackupScreen(vm: PoketaViewModel, onBack: () -> Unit) {
     }
 
     if (passphraseSheetOpen) {
-        var passphrase by remember { mutableStateOf("") }
-        var confirm by remember { mutableStateOf("") }
+        val passphraseState = remember { TextFieldState() }
+        val confirmState = remember { TextFieldState() }
         var error by remember { mutableStateOf<String?>(null) }
         PoketaSheet(onDismiss = { passphraseSheetOpen = false }) {
+            val passphrase = passphraseState.text.toString()
+            val confirm = confirmState.text.toString()
+            LaunchedEffect(passphrase, confirm) { error = null }
             Text("Ekspor Terenkripsi", style = MaterialTheme.typography.titleLarge, color = PoketaPalette.ink)
             Spacer(Modifier.height(4.dp))
             Text(
@@ -146,23 +152,19 @@ fun BackupScreen(vm: PoketaViewModel, onBack: () -> Unit) {
                 color = PoketaPalette.inkSoft
             )
             Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = passphrase,
-                onValueChange = { passphrase = it.take(128); error = null },
+            OutlinedSecureTextField(
+                state = passphraseState,
                 label = { Text("Frasa sandi") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
+                inputTransformation = InputTransformation.maxLengthTrim(128),
                 shape = MaterialTheme.shapes.small,
                 colors = poketaFieldColors,
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(10.dp))
-            OutlinedTextField(
-                value = confirm,
-                onValueChange = { confirm = it.take(128); error = null },
+            OutlinedSecureTextField(
+                state = confirmState,
                 label = { Text("Ulangi frasa sandi") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
+                inputTransformation = InputTransformation.maxLengthTrim(128),
                 shape = MaterialTheme.shapes.small,
                 colors = poketaFieldColors,
                 modifier = Modifier.fillMaxWidth()
@@ -206,7 +208,7 @@ fun BackupScreen(vm: PoketaViewModel, onBack: () -> Unit) {
     }
 
     pendingImportUri?.let { uri ->
-        var passphrase by remember(uri) { mutableStateOf("") }
+        val passphraseState = remember(uri) { TextFieldState() }
         var working by remember { mutableStateOf(false) }
         PoketaSheet(onDismiss = { if (!working) pendingImportUri = null }) {
             Text("Pulihkan Cadangan", style = MaterialTheme.typography.titleLarge, color = PoketaPalette.ink)
@@ -217,13 +219,11 @@ fun BackupScreen(vm: PoketaViewModel, onBack: () -> Unit) {
                 color = PoketaPalette.inkSoft
             )
             Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = passphrase,
-                onValueChange = { passphrase = it.take(128) },
+            OutlinedSecureTextField(
+                state = passphraseState,
                 label = { Text("Frasa sandi (opsional)") },
-                singleLine = true,
                 enabled = !working,
-                visualTransformation = PasswordVisualTransformation(),
+                inputTransformation = InputTransformation.maxLengthTrim(128),
                 shape = MaterialTheme.shapes.small,
                 colors = poketaFieldColors,
                 modifier = Modifier.fillMaxWidth()
@@ -240,7 +240,7 @@ fun BackupScreen(vm: PoketaViewModel, onBack: () -> Unit) {
                 enabled = !working,
                 onClick = {
                     working = true
-                    vm.importBackup(uri, passphrase.trim()) { ok ->
+                    vm.importBackup(uri, passphraseState.text.toString().trim()) { ok ->
                         working = false
                         if (ok) {
                             pendingImportUri = null
