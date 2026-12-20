@@ -256,10 +256,13 @@ class MemoryEngine(private val db: PoketaDatabase) {
     ): Long? {
         val clean = content.trim()
         if (clean.isEmpty()) return null
+        val key = MemoryTextNormalizer.canonicalKey(clean)
+        if (key.isEmpty()) return null
         val prefs = preferences()
         if (!prefs.allowInferredProposals) return null
-        if (dao.findRejectedProposal(clean) != null) return null
-        dao.findPendingProposal(clean)?.let { return it.id }
+        val sameKey = dao.getAllProposals().filter { MemoryTextNormalizer.canonicalKey(it.content) == key }
+        if (sameKey.any { it.state == ProposalState.REJECTED || it.state == ProposalState.APPROVED }) return null
+        sameKey.firstOrNull { it.state == ProposalState.PENDING }?.let { return it.id }
         val id = dao.insertProposal(
             MemoryProposalEntity(
                 type = type,

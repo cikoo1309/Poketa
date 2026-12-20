@@ -207,11 +207,24 @@ private fun OnboardingPrivacyPage(vm: PoketaViewModel) {
         FeatureRow(Icons.Rounded.Notifications, "Notifikasi yang sopan", "Ada jam tenang, batas harian, dan jeda per jenis. Peringatan penting tetap diutamakan.")
         Spacer(Modifier.height(8.dp))
         PoketaCard {
-            SwitchRow("Suara & getaran", "Efek suara orisinal dan umpan balik getar saat berinteraksi", settings.soundEnabled, { value ->
-                vm.editPrefs { setSoundEnabled(value) }
-            })
-            SwitchRow("Getaran", "Umpan balik haptic halus", settings.hapticsEnabled, { value -> vm.editPrefs { setHapticsEnabled(value) } })
-            SwitchRow("Kurangi animasi", "Batasi transisi untuk kenyamanan", settings.reducedMotion, { value -> vm.editPrefs { setReducedMotion(value) } })
+            SwitchRow(
+                title = "Suara & getaran",
+                checked = settings.soundEnabled,
+                onCheckedChange = { value -> vm.editPrefs { setSoundEnabled(value) } },
+                subtitle = "Efek suara orisinal dan umpan balik getar saat berinteraksi"
+            )
+            SwitchRow(
+                title = "Getaran",
+                checked = settings.hapticsEnabled,
+                onCheckedChange = { value -> vm.editPrefs { setHapticsEnabled(value) } },
+                subtitle = "Umpan balik haptic halus"
+            )
+            SwitchRow(
+                title = "Kurangi animasi",
+                checked = settings.reducedMotion,
+                onCheckedChange = { value -> vm.editPrefs { setReducedMotion(value) } },
+                subtitle = "Batasi transisi untuk kenyamanan"
+            )
         }
     }
 }
@@ -231,11 +244,11 @@ private fun OnboardingStartPage(vm: PoketaViewModel, amountText: String, onAmoun
             AmountField(value = amountText, onValueChange = onAmountChange, label = "Saldo awal (opsional)")
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Pill("Lokal", PoketaPalette.limeSoft, PoketaPalette.ink)
+                Pill("Lokal", PoketaPalette.limeSoft, content = PoketaPalette.ink)
                 Spacer(Modifier.width(6.dp))
-                Pill("Terenkripsi", PoketaPalette.safeSoft, PoketaPalette.safe)
+                Pill("Terenkripsi", PoketaPalette.safeSoft, content = PoketaPalette.safe)
                 Spacer(Modifier.width(6.dp))
-                Pill("Tanpa akun", PoketaPalette.infoSoft, PoketaPalette.info)
+                Pill("Tanpa akun", PoketaPalette.infoSoft, content = PoketaPalette.info)
             }
         }
         Spacer(Modifier.height(12.dp))

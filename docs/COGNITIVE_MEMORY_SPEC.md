@@ -107,7 +107,7 @@ Note: the opening-balance content itself states it is user-entered, not a verifi
 
 - All multi-step operations use Room transactions; partial writes are rolled back on failure.
 - Evidence is never edited; history is append-only except deletions/clear-all.
-- Proposals are deduped only by exact content; near-duplicates are possible.
+- Proposals are deduped by canonical key (`MemoryTextNormalizer`: trim, collapse whitespace, strip trailing punctuation, lowercase `id-ID`) across all proposals: rejected or approved matches suppress re-proposal, pending matches are reused. Paraphrase-level near-duplicates remain possible; no rate limiting.
 - App-event upserts overwrite content in place; there is no version history of prior content (only evidence/event entries).
 - Observed memories are not auto-staled when related transactions change; only explicit removals/cancellations stale them.
 - No automatic summary rebuild on every change; summaries can lag until rebuild/delete.

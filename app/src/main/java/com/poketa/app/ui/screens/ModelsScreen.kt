@@ -192,7 +192,7 @@ fun ModelsScreen(vm: PoketaViewModel, onBack: () -> Unit) {
                                     modifier = Modifier.weight(1f)
                                 )
                             } else {
-                                Pill("Sedang dipilih", PoketaPalette.limeSoft, PoketaPalette.limeDeep)
+                                Pill("Sedang dipilih", PoketaPalette.limeSoft, content = PoketaPalette.limeDeep)
                                 Spacer(Modifier.weight(1f))
                             }
                             SecondaryButton(

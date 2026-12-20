@@ -404,12 +404,6 @@ interface MemoryDao {
     @Query("SELECT * FROM memory_proposals WHERE id = :id")
     suspend fun getProposal(id: Long): MemoryProposalEntity?
 
-    @Query("SELECT * FROM memory_proposals WHERE content = :content AND state = 'REJECTED' LIMIT 1")
-    suspend fun findRejectedProposal(content: String): MemoryProposalEntity?
-
-    @Query("SELECT * FROM memory_proposals WHERE content = :content AND state = 'PENDING' LIMIT 1")
-    suspend fun findPendingProposal(content: String): MemoryProposalEntity?
-
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertProposal(proposal: MemoryProposalEntity): Long
 

@@ -156,7 +156,7 @@ private fun InsightDetailCard(
     val (soft, strong) = priorityColors(insight.priority)
     PoketaCard(modifier = Modifier.clickable(onClick = onToggle)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Pill(priorityLabel(insight.priority), soft, strong)
+            Pill(priorityLabel(insight.priority), soft, content = strong)
             Spacer(Modifier.width(8.dp))
             Text(kindLabel(insight.kind), style = MaterialTheme.typography.labelSmall, color = PoketaPalette.inkSoft, modifier = Modifier.weight(1f))
             IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {

@@ -146,7 +146,7 @@ object AnswerValidator {
 }
 
 object PromptBuilder {
-    fun systemPrompt(snapshot: FinanceSnapshot, memoryLines: List<String>): String = buildString {
+    fun systemPrompt(snapshot: FinanceSnapshot, memoryLines: List<String>, compact: Boolean = false): String = buildString {
         appendLine("Kamu adalah Poketa, asisten keuangan pribadi yang berjalan sepenuhnya di perangkat pengguna.")
         appendLine("Aturan wajib yang harus selalu dipatuhi:")
         appendLine("1. Jawab HANYA berdasarkan DATA KEUANGAN dan KONTEKS MEMORI di bawah. Jangan pernah mengarang angka, transaksi, atau fakta.")
@@ -158,7 +158,7 @@ object PromptBuilder {
         appendLine("7. Jangan menampilkan proses berpikirmu. Langsung berikan jawaban akhir.")
         appendLine()
         appendLine("DATA KEUANGAN (dihitung oleh Finance Core, sumber kebenaran angka):")
-        append(snapshot.toPromptText())
+        append(snapshot.toPromptText(compact))
         appendLine()
         appendLine("KONTEKS MEMORI:")
         if (memoryLines.isEmpty()) {
@@ -223,9 +223,14 @@ class AssistantOrchestrator(
 
         val file = modelManager.fileFor(spec)
         val memoryLines = memoryEngine.buildContext(PromptBudget.MAX_MEMORY_LINES).map { "- [${it.type}] ${it.content}" }
-        val basePrompt = PromptBuilder.systemPrompt(snapshot, emptyList())
+        var compact = false
+        var basePrompt = PromptBuilder.systemPrompt(snapshot, emptyList())
+        if (PromptBudget.estimateTokens(basePrompt) + PromptBudget.estimateTokens(clean) + 8 > PromptBudget.INPUT_BUDGET_TOKENS) {
+            compact = true
+            basePrompt = PromptBuilder.systemPrompt(snapshot, emptyList(), compact = true)
+        }
         val fitted = PromptBudget.fit(basePrompt, memoryLines, history, clean)
-        val systemPrompt = PromptBuilder.systemPrompt(snapshot, fitted.memoryLines)
+        val systemPrompt = PromptBuilder.systemPrompt(snapshot, fitted.memoryLines, compact = compact)
         val raw = try {
             liteRtEngine.generate(spec, file, systemPrompt, fitted.history, clean)
         } catch (e: CancellationException) {

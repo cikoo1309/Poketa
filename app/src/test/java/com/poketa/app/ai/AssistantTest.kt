@@ -201,6 +201,103 @@ class AssistantTest {
         assertFalse(prompt.contains("Belum ada memori yang tersimpan."))
     }
 
+    private fun largeSnapshot(): FinanceSnapshot {
+        val base = snapshot(
+            insights = (1..8).map { i ->
+                InsightEntity(
+                    id = i.toLong(),
+                    dedupKey = "insight-$i",
+                    kind = InsightKind.BUDGET_WARNING,
+                    priority = InsightPriority.P1,
+                    title = "Wawasan $i",
+                    body = "Isi wawasan $i",
+                    evidenceJson = "[]",
+                    analysisPeriod = "2026-12",
+                    calculationResult = "hasil",
+                    dataCompleteness = "lengkap",
+                    reliability = "tinggi",
+                    createdAt = Instant.parse("2026-12-20T00:00:00Z")
+                )
+            },
+            upcomingBills = (1..8).map { i ->
+                val occ = BillOccurrenceEntity(
+                    id = i.toLong(),
+                    billId = i.toLong(),
+                    periodKey = "M:2026-12",
+                    dueDate = LocalDate.parse("2026-12-22").plusDays(i.toLong()),
+                    amount = 100_000L * i,
+                    status = BillStatus.SCHEDULED
+                )
+                UpcomingBillItem(occ, "Tagihan $i", BillStatus.SCHEDULED, 2L + i)
+            }
+        )
+        val categorySpending = (1L..10L).map { id ->
+            CategorySpend(categoryId = id, total = 100_000L * id, transactionCount = 1, sharePercent = 10f)
+        }
+        val categoryNames = (1L..10L).associateWith { "Kategori $it" }
+        val budgets = (1..8).map { i ->
+            val budget = BudgetEntity(
+                id = i.toLong(),
+                categoryId = i.toLong(),
+                limitAmount = 1_000_000,
+                periodYear = 2026,
+                periodMonth = 12
+            )
+            BudgetProgress(
+                budget = budget,
+                used = 100_000L * i,
+                remaining = 1_000_000 - 100_000L * i,
+                exceededBy = 0,
+                utilizationPercent = 10f * i,
+                state = BudgetState.SAFE
+            ) to "Anggaran $i"
+        }
+        val goals = (1..8).map { i ->
+            val goal = SavingsGoalEntity(
+                id = i.toLong(),
+                name = "Target $i",
+                targetAmount = 10_000_000,
+                status = GoalStatus.ACTIVE,
+                createdAt = Instant.parse("2026-11-01T00:00:00Z")
+            )
+            val progress = SavingsProgress(
+                goal = goal,
+                saved = 1_000_000L * i,
+                remaining = 10_000_000 - 1_000_000L * i,
+                percent = 10 * i,
+                fraction = 0.1f * i,
+                contributionCount = 1,
+                isCompleted = false
+            )
+            GoalBrief(goal, progress)
+        }
+        return base.copy(
+            categorySpending = categorySpending,
+            categoryNames = categoryNames,
+            budgets = budgets,
+            goals = goals
+        )
+    }
+
+    @Test
+    fun promptBuilder_compactModeLimitsLongLists() {
+        val big = largeSnapshot()
+        val full = PromptBuilder.systemPrompt(big, emptyList())
+        val compact = PromptBuilder.systemPrompt(big, emptyList(), compact = true)
+        assertTrue(compact.length < full.length)
+        assertTrue(compact.contains("Saldo aktual: Rp 1.500.000"))
+        assertTrue(compact.contains("dan 4 kategori lain"))
+        assertTrue(compact.contains("dan 2 anggaran lain"))
+        assertTrue(compact.contains("dan 2 target lain"))
+        assertTrue(compact.contains("dan 2 tagihan lain"))
+        assertTrue(compact.contains("dan 5 wawasan lain"))
+        assertFalse(compact.contains("Kategori 10"))
+        assertTrue(full.contains("Kategori 10"))
+        assertTrue(full.contains("Anggaran 8"))
+        assertTrue(full.contains("Target 8"))
+        assertTrue(full.contains("Tagihan 8"))
+    }
+
     @Test
     fun promptBuilder_notesWhenMemoryIsEmpty() {
         val prompt = PromptBuilder.systemPrompt(snapshot(), emptyList())

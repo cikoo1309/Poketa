@@ -27,8 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
@@ -158,7 +158,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: (@Compos
 }
 
 @Composable
-fun Pill(text: String, container: Color, content: Color = PoketaPalette.ink, modifier: Modifier = Modifier) {
+fun Pill(text: String, container: Color, modifier: Modifier = Modifier, content: Color = PoketaPalette.ink) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(50))
@@ -245,8 +245,8 @@ fun SmallAddButton(text: String, onClick: () -> Unit, modifier: Modifier = Modif
 @Composable
 fun PoketaTopBar(
     title: String,
-    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     Row(
@@ -257,7 +257,7 @@ fun PoketaTopBar(
     ) {
         if (onBack != null) {
             IconButton(onClick = onBack) {
-                Icon(Icons.Rounded.ArrowBack, contentDescription = "Kembali", tint = PoketaPalette.ink)
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali", tint = PoketaPalette.ink)
             }
         } else {
             Spacer(Modifier.width(12.dp))
@@ -512,10 +512,10 @@ fun <T> PoketaDropdown(
 @Composable
 fun SwitchRow(
     title: String,
-    subtitle: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
     enabled: Boolean = true
 ) {
     Row(

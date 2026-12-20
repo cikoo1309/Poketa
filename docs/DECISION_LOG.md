@@ -173,7 +173,7 @@ Format: decision, status, rationale, alternatives discarded. Dates reflect imple
 - **Discarded**: Aspirational docs describing unimplemented controls.
 
 ### D-033 JVM unit tests first; instrumented tests deferred
-- **Status**: This increment (initially 86 tests, now 110 tests, 0 failures).
+- **Status**: This increment (initially 86 tests, now 136 tests, 0 failures).
 - **Rationale**: Fast verification of pure financial/AI/policy/crypto logic without emulator; environment lacks device/emulator.
 - **Discarded**: Adding Robolectric/Mockito now (dependency/network/time overhead) — recommended next.
 
@@ -211,3 +211,28 @@ Format: decision, status, rationale, alternatives discarded. Dates reflect imple
 - **Status**: `:app:assembleRelease` succeeds (unsigned APK), `:app:lintDebug` 0 errors.
 - **Rationale**: Catches ProGuard/R8 configuration issues and lint blockers before device testing.
 - **Discarded**: Relying on debug build only; release runtime smoke test still pending device availability.
+
+### D-041 Verify model catalog against Hugging Face metadata
+- **Status**: Verified on 2026-12-20 via Hugging Face API tree/model endpoints and HTTP HEAD on resolve URLs: all three catalog files exist (HTTP 200), `content-length` matches pinned `sizeBytes`, LFS `oid` matches pinned SHA-256, and both repositories report `license: apache-2.0`, `gated: false`, `private: false`. Full multi-GB download + computed hash and on-device LiteRT-LM inference remain unverified.
+- **Rationale**: Catches stale URLs, renamed files, size/SHA typos, or license surprises cheaply without downloading ~3.4 GB in this environment.
+- **Discarded**: Downloading all model files solely for verification here (bandwidth/time), leaving catalog metadata unverified until device testing.
+
+### D-042 Canonical-key memory proposal dedupe (`MemoryTextNormalizer`)
+- **Status**: Implemented and tested (6 tests); `MemoryEngine.proposeFromConversation` checks all proposals by canonical key (trim, collapse whitespace, strip trailing punctuation, lowercase `id-ID`). Rejected/approved matches suppress new proposals; pending matches are reused.
+- **Rationale**: Exact-string dedupe missed trivial variants (case, spacing, trailing punctuation) and allowed re-proposal of already-approved facts; canonicalization closes those gaps without a schema change.
+- **Discarded**: Room/SQLite collation or schema migration for normalized content (premature for v1); exact-match-only dedupe; aggressive synonym/paraphrase matching (risk of merging distinct facts).
+
+### D-043 Extract pure `InsightReconciler` from `InsightService`
+- **Status**: Implemented and tested (7 tests); `InsightService` delegates stale-ID selection and merge logic to `InsightReconciler`.
+- **Rationale**: Stale auto-dismiss rules and dismissed-row preservation are critical and pure; extracting them enables JVM regression tests without Room.
+- **Discarded**: Leaving reconciliation inline untested or requiring Robolectric just for this logic.
+
+### D-044 Compact snapshot fallback in prompt budgeting
+- **Status**: Implemented and tested (`AssistantTest` compact prompt test; `PromptBudgetTest` 7 tests). `FinanceSnapshot.toPromptText(compact)` caps categories/budgets/goals/bills at 6 and insights at 3 with omission notes; `AssistantOrchestrator` switches to compact mode when normal base prompt + question + 8 > 1536 estimated tokens before fitting memory/history.
+- **Rationale**: Bounds snapshot growth for large data sets while keeping authoritative numbers in normal usage; omission notes tell the model data was summarized.
+- **Discarded**: Always sending unbounded snapshot text (context overflow risk); always truncating snapshot (would hide authoritative numbers even when they fit); real tokenizer integration (LiteRT-LM API does not expose a simple tokenizer here).
+
+### D-045 Lint warning cleanup
+- **Status**: Implemented; `:app:lintDebug` now 0 errors, 5 warnings, 0 hints. Fixed: AutoMirrored `ArrowBack`/`ReceiptLong`, `ModifierParameter` ordering in `Pill`/`PoketaTopBar`/`SwitchRow` with call-site updates, merged `mipmap-anydpi-v26` into `mipmap-anydpi`, removed unused `poketa_black`/`app_slogan`, suppressed intentional `UsableSpace` check with rationale, replaced `mutableStateOf(Int)` hints with `mutableIntStateOf`.
+- **Rationale**: Removes actionable lint noise while avoiding unvalidated dependency/targetSdk upgrades in an environment without a device.
+- **Discarded**: Raising targetSdk 37 or bumping Gradle/AndroidX/Gson versions without runtime validation; leaving `ModifierParameter` warnings suppressed; keeping obsolete resource folders/unused resources.

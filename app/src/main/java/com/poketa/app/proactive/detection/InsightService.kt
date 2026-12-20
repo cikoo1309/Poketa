@@ -3,7 +3,6 @@ package com.poketa.app.proactive.detection
 import com.google.gson.Gson
 import com.poketa.app.core.model.InsightEntity
 import com.poketa.app.core.model.InsightFeedback
-import com.poketa.app.core.model.InsightKind
 import com.poketa.app.core.util.DateFormats
 import com.poketa.app.data.local.PoketaDatabase
 import java.time.Instant
@@ -15,14 +14,6 @@ class InsightService(
     private val gson: Gson = Gson()
 ) {
     private val dao = db.insightDao()
-    private val statefulKinds = setOf(
-        InsightKind.BILL_DUE,
-        InsightKind.BILL_OVERDUE,
-        InsightKind.BUDGET_WARNING,
-        InsightKind.BUDGET_EXCEEDED,
-        InsightKind.SPENDING_ANOMALY,
-        InsightKind.DATA_INTEGRITY
-    )
 
     suspend fun computeDrafts(
         today: LocalDate = LocalDate.now(DateFormats.DEFAULT_ZONE),
@@ -55,9 +46,7 @@ class InsightService(
         val drafts = computeDrafts(today, now)
         val currentKeys = drafts.map { it.dedupKey }.toSet()
         val active = dao.getActive()
-        val staleIds = active
-            .filter { it.kind in statefulKinds && it.dedupKey !in currentKeys }
-            .map { it.id }
+        val staleIds = InsightReconciler.staleIds(active, currentKeys)
         if (staleIds.isNotEmpty()) dao.dismissAll(staleIds, now)
 
         var created = 0
@@ -66,20 +55,9 @@ class InsightService(
             if (prior == null) {
                 val id = dao.insertIgnore(draft.toEntity())
                 if (id != -1L) created++
-            } else if (prior.dismissedAt == null) {
-                val updated = prior.copy(
-                    title = draft.title,
-                    body = draft.body,
-                    evidenceJson = gson.toJson(draft.evidence),
-                    analysisPeriod = draft.analysisPeriod,
-                    calculationResult = draft.calculationResult,
-                    dataCompleteness = draft.dataCompleteness,
-                    reliability = draft.reliability,
-                    entityType = draft.entityType,
-                    entityRef = draft.entityRef,
-                    score = draft.score
-                )
-                if (updated != prior) dao.update(updated)
+            } else {
+                val updated = InsightReconciler.merged(prior, draft, gson.toJson(draft.evidence))
+                if (updated != null && updated != prior) dao.update(updated)
             }
         }
         return created

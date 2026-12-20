@@ -41,7 +41,9 @@ com.poketa.app
 │   ├── ModelDownloadPolicy.kt    Free-space requirement helper
 │   ├── ModelManager.kt           Install state, download, checksum, activeSpec
 │   └── PromptBudget.kt           Token budget estimation and memory/history fitting
-├── cognitive/memory/MemoryEngine.kt
+├── cognitive/memory/
+│   ├── MemoryEngine.kt           Memory capture, proposals, approval, summaries
+│   └── MemoryTextNormalizer.kt   Canonical proposal key normalization
 ├── core/
 │   ├── finance/FinanceCore.kt    MoneyRules, balances, summaries, budgets, savings, bills, occurrences
 │   ├── finance/PriorityEngine.kt Weighted priority score + mapping
@@ -59,7 +61,7 @@ com.poketa.app
 │   └── prefs/UserPreferences.kt  DataStore settings
 ├── di/AppContainer.kt
 ├── proactive/
-│   ├── detection/InsightDetector.kt, InsightService.kt
+│   ├── detection/InsightDetector.kt, InsightReconciler.kt, InsightService.kt
 │   ├── InsightRefreshWorker.kt   CoroutineWorker + ProactiveScheduler
 │   ├── NotificationPolicy.kt     Pure policy decisions
 │   └── ProactiveNotifier.kt      Channels, posting, digest, dedupe state
@@ -114,7 +116,7 @@ com.poketa.app
 
 1. `FinanceRepository` mutation or `InsightRefreshWorker`/app start/manual refresh calls `InsightService.refresh()`.
 2. `InsightDetector.detect()` builds drafts from current categories, transactions, budgets, goals, contributions, bills, occurrences.
-3. `InsightService` auto-dismisses stateful insights whose dedupe keys disappeared, inserts new insights with `insertIgnore`, updates existing active ones, and preserves dismissed rows.
+3. `InsightService` delegates to pure `InsightReconciler`: auto-dismisses stateful insights whose dedupe keys disappeared (`staleIds`), inserts new insights with `insertIgnore`, updates existing non-dismissed ones (`merged` returns null for dismissed rows), and preserves dismissed rows.
 4. `ProactiveNotifier.dispatchPendingInsights()` reads unnotified insights, applies `NotificationPolicy.decideInsight`, posts notifications (private visibility + generic public version), marks notified, then evaluates `decideDigest` and posts at most one digest per day.
 5. WorkManager schedules `InsightRefreshWorker` every 6 hours with 15-minute initial delay (no exact alarms).
 

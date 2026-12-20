@@ -23,7 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -130,7 +130,7 @@ fun TransactionsScreen(vm: PoketaViewModel) {
             )
             if (filtered.isEmpty()) {
                 EmptyState(
-                    icon = Icons.Rounded.ReceiptLong,
+                    icon = Icons.AutoMirrored.Rounded.ReceiptLong,
                     title = if (transactions.isEmpty()) "Belum ada transaksi" else "Tidak ada yang cocok",
                     subtitle = if (transactions.isEmpty()) {
                         "Ketuk tombol Catat untuk menyimpan pemasukan, pengeluaran, atau pengembalian dana pertamamu."

@@ -84,7 +84,12 @@ data class FinanceSnapshot(
         return result
     }
 
-    fun toPromptText(): String = buildString {
+    fun toPromptText(compact: Boolean = false): String = buildString {
+        val categoryLimit = if (compact) COMPACT_LIST_LIMIT else Int.MAX_VALUE
+        val budgetLimit = if (compact) COMPACT_LIST_LIMIT else Int.MAX_VALUE
+        val goalLimit = if (compact) COMPACT_LIST_LIMIT else Int.MAX_VALUE
+        val billLimit = if (compact) COMPACT_LIST_LIMIT else Int.MAX_VALUE
+        val insightLimit = if (compact) COMPACT_INSIGHT_LIMIT else 6
         appendLine("Tanggal hari ini: ${DateFormats.formatDate(today)}")
         appendLine("Akun: $accountName (saldo awal ${Money.format(openingBalance)})")
         appendLine("Saldo aktual: ${Money.format(actualBalance)}")
@@ -100,31 +105,44 @@ data class FinanceSnapshot(
             appendLine("Pengeluaran per kategori bulan ini: belum ada transaksi pengeluaran tercatat")
         } else {
             appendLine("Pengeluaran bersih per kategori bulan ini:")
-            categorySpending.forEach { spend ->
+            val shownCategories = categorySpending.take(categoryLimit)
+            shownCategories.forEach { spend ->
                 appendLine("- ${categoryName(spend.categoryId)}: ${Money.format(spend.total)} (${spend.transactionCount} transaksi, ${spend.sharePercent}%)")
+            }
+            if (categorySpending.size > shownCategories.size) {
+                appendLine("- ... dan ${categorySpending.size - shownCategories.size} kategori lain tidak ditampilkan karena batas panjang konteks.")
             }
         }
         if (budgets.isEmpty()) {
             appendLine("Anggaran bulan ini: belum ada anggaran yang ditetapkan")
         } else {
             appendLine("Anggaran bulan ini:")
-            budgets.forEach { (p, name) ->
+            val shownBudgets = budgets.take(budgetLimit)
+            shownBudgets.forEach { (p, name) ->
                 appendLine("- $name: terpakai ${Money.format(p.used)} dari batas ${Money.format(p.budget.limitAmount)}, sisa ${Money.format(p.remaining)}, status ${p.state}, utilization ${p.utilizationPercent}%")
+            }
+            if (budgets.size > shownBudgets.size) {
+                appendLine("- ... dan ${budgets.size - shownBudgets.size} anggaran lain tidak ditampilkan karena batas panjang konteks.")
             }
         }
         if (goals.isEmpty()) {
             appendLine("Target tabungan: belum ada")
         } else {
             appendLine("Target tabungan:")
-            goals.forEach { brief ->
+            val shownGoals = goals.take(goalLimit)
+            shownGoals.forEach { brief ->
                 appendLine("- ${brief.goal.name}: terkumpul ${Money.format(brief.progress.saved)} dari ${Money.format(brief.goal.targetAmount)} (${brief.progress.percent}%), status ${brief.goal.status}, sisa ${Money.format(brief.progress.remaining)}")
+            }
+            if (goals.size > shownGoals.size) {
+                appendLine("- ... dan ${goals.size - shownGoals.size} target lain tidak ditampilkan karena batas panjang konteks.")
             }
         }
         if (upcomingBills.isEmpty()) {
             appendLine("Tagihan belum lunas/jatuh tempo: tidak ada")
         } else {
             appendLine("Tagihan belum lunas (termasuk yang terlambat):")
-            upcomingBills.forEach { item ->
+            val shownBills = upcomingBills.take(billLimit)
+            shownBills.forEach { item ->
                 val timing = when {
                     item.daysUntil < 0 -> "terlambat ${-item.daysUntil} hari"
                     item.daysUntil == 0L -> "jatuh tempo hari ini"
@@ -132,14 +150,26 @@ data class FinanceSnapshot(
                 }
                 appendLine("- ${item.billName}: ${Money.format(item.occurrence.amount)}, ${DateFormats.formatDate(item.occurrence.dueDate)}, $timing, status ${item.effectiveStatus}")
             }
+            if (upcomingBills.size > shownBills.size) {
+                appendLine("- ... dan ${upcomingBills.size - shownBills.size} tagihan lain tidak ditampilkan karena batas panjang konteks.")
+            }
         }
         if (insights.isEmpty()) {
             appendLine("Wawasan aktif: tidak ada")
         } else {
             appendLine("Wawasan aktif:")
-            insights.take(6).forEach { appendLine("- [${it.priority}] ${it.title}: ${it.body}") }
+            val shownInsights = insights.take(insightLimit)
+            shownInsights.forEach { appendLine("- [${it.priority}] ${it.title}: ${it.body}") }
+            if (insights.size > shownInsights.size) {
+                appendLine("- ... dan ${insights.size - shownInsights.size} wawasan lain tidak ditampilkan karena batas panjang konteks.")
+            }
         }
         appendLine("Total transaksi tercatat: $transactionCount")
+    }
+
+    companion object {
+        private const val COMPACT_LIST_LIMIT = 6
+        private const val COMPACT_INSIGHT_LIMIT = 3
     }
 }
 

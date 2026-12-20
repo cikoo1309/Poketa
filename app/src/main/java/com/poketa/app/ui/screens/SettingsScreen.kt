@@ -187,7 +187,7 @@ fun SettingsScreen(
                     }
                 } else {
                     Spacer(Modifier.height(2.dp))
-                    Pill("Izin notifikasi aktif", PoketaPalette.safeSoft, PoketaPalette.safe)
+                    Pill("Izin notifikasi aktif", PoketaPalette.safeSoft, content = PoketaPalette.safe)
                 }
                 Spacer(Modifier.height(4.dp))
                 SwitchRow(

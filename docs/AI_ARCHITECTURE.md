@@ -33,7 +33,7 @@
 - URLs point to `https://huggingface.co/litert-community/.../resolve/main/<file>`.
 - SHA-256 digests are pinned in `ModelCatalog` and verified after every download and before reusing an existing file of matching size.
 - Catalog `contextTokens` (4096) is descriptive metadata; the engine currently loads with `maxNumTokens = 2048`.
-- The checksums/URLs are pinned from catalog authoring but have not been re-verified against upstream in this environment; treat as an operational verification item before release.
+- The checksums/URLs/licenses were verified against upstream on 2026-12-20 via Hugging Face API tree/model endpoints and HTTP HEAD: all three files exist (HTTP 200), `content-length` matches `sizeBytes`, LFS `oid` matches the pinned SHA-256, and both repositories report `license: apache-2.0`, `gated: false`, `private: false`. Actual multi-GB download + computed hash and on-device inference remain unverified.
 
 ### 3.1 Install State and Selection
 
@@ -92,12 +92,12 @@ Memory context: up to 10 lines from `MemoryEngine.buildContext(10)`, formatted `
 1. Trim question; read `UserPreferences.current()`; build `FinanceSnapshot`; compute `LocalAssistant.answer(question, snapshot)`.
 2. Extract memory proposals with `MemoryExtractor.extractProposals(question)`:
    - explicit remember/catat phrasing, identity ("nama saya..."), habits ("saya selalu..."), dislikes ("saya tidak suka..."), goals ("target saya...").
-   - Each candidate → `MemoryEngine.proposeFromConversation` (respects `allowInferredProposals`, skips previously rejected content, dedupes pending by content), max 3 per message.
+   - Each candidate → `MemoryEngine.proposeFromConversation` (respects `allowInferredProposals`; compares a canonical key from `MemoryTextNormalizer` — trim, collapse whitespace, strip trailing punctuation, lowercase `id-ID` — against all proposals; rejected/approved matches suppress the new proposal, pending matches are reused), max 3 per message.
    - If `requireApprovalForConversationFacts` is false, proposals are auto-approved immediately.
    - Proposals are created even when the local fallback answers.
 3. Select model via `modelManager.activeSpec(settings.aiBackend)`:
    - `null` → return local answer with mode label "Mesin lokal (tanpa model AI)" or "Mesin lokal (model tidak tersedia)".
-4. Build prompt with token budgeting: memory context is capped at 10 lines; `PromptBudget.fit` estimates tokens (chars/4, 2048 context − 512 output = 1536 input budget) against the base prompt (snapshot + rules, without memory) and question, then keeps as many memory lines (in order) and newest history turns (up to 6) as fit. The final system prompt is rebuilt with the fitted memory lines and the fitted history is passed to inference. If even the base prompt exceeds budget, memory and history are dropped; the snapshot itself is not truncated (known limitation).
+4. Build prompt with token budgeting: memory context is capped at 10 lines; `PromptBudget.fit` estimates tokens (chars/4, 2048 context − 512 output = 1536 input budget) against the base prompt (snapshot + rules, without memory) and question, then keeps as many memory lines (in order) and newest history turns (up to 6) as fit. If the normal base prompt + question + 8 exceeds the input budget, the orchestrator rebuilds the snapshot in compact mode (`FinanceSnapshot.toPromptText(compact = true)`: categories/budgets/goals/bills capped at 6, insights at 3, with omission notes) before fitting memory/history. The final system prompt is rebuilt with the fitted memory lines and the fitted history is passed to inference. If even the compact base prompt exceeds budget, memory and history are dropped; snapshot truncation is list-capped and heuristic, not tokenizer-exact (known limitation).
 5. Call `LiteRtEngine.generate`:
    - Exception (other than cancellation) → local fallback with mode "Mesin lokal (fallback)" and notice that the model could not run.
    - Blank output → same fallback.
@@ -166,7 +166,7 @@ Routing order (highest priority first):
 
 - Small models (0.6B–2B) can produce weak reasoning; numeric validation only checks rupiah amounts, not semantic correctness of non-numeric claims.
 - No streaming, tool calling, RAG, embeddings, or multi-turn memory beyond last 6 chat turns + stored memory items.
-- Context window loaded at 2048 tokens; `PromptBudget` bounds memory lines and history (chars/4 estimate), but the snapshot text itself is not truncated, so an extremely large data set could still exceed the working context.
+- Context window loaded at 2048 tokens; `PromptBudget` bounds memory lines and history (chars/4 estimate), and a compact snapshot fallback caps categories/budgets/goals/bills at 6 and insights at 3 with omission notes, but there is no real tokenizer and an extreme data set could still exceed the working context.
 - Regex-only memory extraction; no on-device LLM-based extraction.
 - No model integrity check at load time beyond file size on install detection; checksum verified on download and on redundant download, not on every load.
 - Engine unloads when the app UI becomes hidden (`TRIM_MEMORY_UI_HIDDEN`) or on explicit model switch/delete, but not on intermediate running-memory trim levels; no device performance benchmarks or thermal tuning.

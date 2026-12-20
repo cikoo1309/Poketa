@@ -27,7 +27,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Psychology
-import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material3.Icon
@@ -148,7 +148,7 @@ fun DashboardScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Saldo Aktual", style = MaterialTheme.typography.labelMedium, color = Color(0xFFC9D2BD))
                     Spacer(Modifier.weight(1f))
-                    Pill("Proyeksi", Color(0xFF2A3325), PoketaPalette.lime)
+                    Pill("Proyeksi", Color(0xFF2A3325), content = PoketaPalette.lime)
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(Money.format(actual), style = MaterialTheme.typography.headlineLarge, color = Color.White)
@@ -208,7 +208,7 @@ fun DashboardScreen(
                 QuickAction(Icons.Rounded.Add, "Catat", Modifier.weight(1f), onOpenTransactions)
                 QuickAction(Icons.Rounded.TrackChanges, "Anggaran", Modifier.weight(1f)) { onOpenPlanTab(0) }
                 QuickAction(Icons.Rounded.Savings, "Tabungan", Modifier.weight(1f)) { onOpenPlanTab(1) }
-                QuickAction(Icons.Rounded.ReceiptLong, "Tagihan", Modifier.weight(1f)) { onOpenPlanTab(2) }
+                QuickAction(Icons.AutoMirrored.Rounded.ReceiptLong, "Tagihan", Modifier.weight(1f)) { onOpenPlanTab(2) }
             }
         }
 
@@ -326,7 +326,7 @@ fun DashboardScreen(
         if (transactions.isEmpty()) {
             item {
                 EmptyState(
-                    icon = Icons.Rounded.ReceiptLong,
+                    icon = Icons.AutoMirrored.Rounded.ReceiptLong,
                     title = "Belum ada transaksi",
                     subtitle = "Catat pemasukan atau pengeluaran pertamamu agar ringkasan ini mulai terisi.",
                     actionLabel = "Catat transaksi",
@@ -401,7 +401,7 @@ fun InsightPreviewCard(insight: InsightEntity, onClick: () -> Unit) {
     val (container, content) = priorityColors(insight.priority)
     PoketaCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Pill(priorityLabel(insight.priority), container, content)
+            Pill(priorityLabel(insight.priority), container, content = content)
             Spacer(Modifier.weight(1f))
             Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = PoketaPalette.inkSoft)
         }
@@ -427,7 +427,7 @@ private fun BudgetMiniCard(progress: BudgetProgress, name: String, onClick: () -
                 BudgetState.SAFE -> PoketaPalette.safeSoft
                 BudgetState.WARNING -> PoketaPalette.warningSoft
                 BudgetState.EXCEEDED -> PoketaPalette.dangerSoft
-            }, color)
+            }, content = color)
         }
         Spacer(Modifier.height(6.dp))
         Text("${Money.format(progress.used)} / ${Money.format(progress.budget.limitAmount)}", style = MaterialTheme.typography.bodySmall, color = PoketaPalette.inkSoft)
@@ -470,7 +470,7 @@ fun UpcomingBillRow(occurrence: BillOccurrenceEntity, billName: String, today: L
             Column(horizontalAlignment = Alignment.End) {
                 Text(Money.format(occurrence.amount), style = MaterialTheme.typography.titleSmall, color = PoketaPalette.ink)
                 Spacer(Modifier.height(4.dp))
-                Pill(pillText, container, content)
+                Pill(pillText, container, content = content)
             }
         }
     }

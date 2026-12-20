@@ -1,5 +1,6 @@
 package com.poketa.app.ai
 
+import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.Context
 import kotlinx.coroutines.CancellationException
@@ -103,6 +104,7 @@ class ModelManager(private val context: Context) {
         return ok
     }
 
+    @SuppressLint("UsableSpace")
     private suspend fun runDownload(spec: ModelSpec) = withContext(Dispatchers.IO) {
         val target = fileFor(spec)
         val part = File(modelsDir, spec.fileName + ".part")

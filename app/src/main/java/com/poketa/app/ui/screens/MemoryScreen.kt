@@ -116,7 +116,7 @@ private fun MemoryStatePill(state: MemoryState) {
         MemoryState.INFERRED, MemoryState.PENDING -> PoketaPalette.warningSoft to PoketaPalette.warning
         MemoryState.STALE, MemoryState.SUPERSEDED -> Color(0xFFE7EEDC) to PoketaPalette.inkSoft
     }
-    Pill(memoryStateLabel(state), soft, strong)
+    Pill(memoryStateLabel(state), soft, content = strong)
 }
 
 @Composable
@@ -246,7 +246,7 @@ private fun MemoryListTab(vm: PoketaViewModel, items: List<MemoryItemEntity>, su
                         MemoryStatePill(item.state)
                         Spacer(Modifier.width(6.dp))
                         if (item.approvalStatus == ApprovalStatus.APPROVED) {
-                            Pill("Disetujui", PoketaPalette.limeSoft, PoketaPalette.limeDeep)
+                            Pill("Disetujui", PoketaPalette.limeSoft, content = PoketaPalette.limeDeep)
                             Spacer(Modifier.width(6.dp))
                         }
                         Spacer(Modifier.weight(1f))
@@ -397,7 +397,7 @@ private fun ProposalsTab(
         items(pending, key = { it.id }) { proposal ->
             PoketaCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Pill(memoryTypeLabel(proposal.type), PoketaPalette.limeSoft, PoketaPalette.limeDeep)
+                    Pill(memoryTypeLabel(proposal.type), PoketaPalette.limeSoft, content = PoketaPalette.limeDeep)
                     Spacer(Modifier.weight(1f))
                     Text(DateFormats.formatDateTime(proposal.createdAt), style = MaterialTheme.typography.labelSmall, color = PoketaPalette.inkSoft)
                 }

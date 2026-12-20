@@ -19,7 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material3.Icon
@@ -68,7 +68,7 @@ private data class BottomItem(val route: String, val label: String, val icon: Im
 
 private val bottomItems = listOf(
     BottomItem("home", "Beranda", Icons.Rounded.Home),
-    BottomItem("transactions", "Transaksi", Icons.Rounded.ReceiptLong),
+    BottomItem("transactions", "Transaksi", Icons.AutoMirrored.Rounded.ReceiptLong),
     BottomItem("assistant", "Asisten", Icons.Rounded.AutoAwesome),
     BottomItem("plan/0", "Rencana", Icons.Rounded.TrackChanges),
     BottomItem("settings", "Pengaturan", Icons.Rounded.Settings)

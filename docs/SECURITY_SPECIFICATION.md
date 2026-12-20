@@ -69,7 +69,7 @@ Out of scope today: rooted-device resistance beyond Android Keystore/SQLCipher d
 - AI guardrails:
   - System prompt forbids inventing numbers, revealing reasoning, modifying data, and recommending specific investment products.
   - `AnswerValidator` rejects answers containing rupiah amounts not derivable from the snapshot (exact values plus pairwise sums/differences of up to 24 positive snapshot values) and falls back to deterministic local answers.
-  - Memory proposals require approval by default; rejected proposal content is never re-proposed.
+  - Memory proposals require approval by default; rejected or already-approved proposal content (canonical key: case/whitespace/trailing punctuation normalized) is never re-proposed; pending duplicates are reused.
   - `<think>` blocks are stripped before display.
 - Assistant cannot mutate financial data; mutation requests are redirected to UI menus.
 - Destructive actions (wipe all data, clear memories, delete model/category/goal/bill, dismiss all insights) require confirmation dialogs; wipe-all keeps model files and says so explicitly.
@@ -82,14 +82,17 @@ Verified by JVM unit tests:
 - Backup crypto round-trip, wrong passphrase rejection, tamper detection, header validation, version/size errors (`BackupCryptoTest`, 6 tests).
 - Backup payload validation rules (`BackupValidatorTest`, 12 tests).
 - AI output grounding and prompt-injection refusal in local assistant (`AssistantTest`, incl. fake-amount rejection).
-- Prompt token budgeting (`PromptBudgetTest`, 7 tests) and download free-space policy (`ModelDownloadPolicyTest`, 3 tests).
+- Prompt token budgeting (`PromptBudgetTest`, 7 tests), compact snapshot list limits (`AssistantTest`), and download free-space policy (`ModelDownloadPolicyTest`, 3 tests).
+- Memory proposal canonical-key normalization (`MemoryTextNormalizerTest`, 6 tests) and insight reconciliation (`InsightReconcilerTest`, 7 tests).
+- Core utility formatting/parsing edge cases (`CoreUtilTest`, 12 tests).
+- Model catalog metadata (URLs, byte sizes, LFS SHA-256, apache-2.0 license) verified against Hugging Face API/HEAD on 2026-12-20; downloaded bytes were not hashed and runtime inference was not executed.
 
 Not verified in this environment:
 - On-device Keystore/SQLCipher open/read/write, key loss behavior after data clear, SQLCipher file inspection.
 - Backup export/import through SAF and restore rollback on device.
-- Release R8 build runtime behavior (release assembly succeeds and lint has 0 errors, but the APK is not installed or smoke-tested).
+- Release R8 build runtime behavior (release assembly succeeds and lint has 0 errors/5 version-only warnings, but the APK is not installed or smoke-tested).
 - Notification lockscreen visibility behavior.
-- Model download against live Hugging Face URLs and real SHA-256 values.
+- Actual model downloads against live Hugging Face URLs and computed SHA-256 of downloaded bytes.
 - No independent security audit or penetration test has been performed.
 
 ## 7. Known Gaps and Recommendations

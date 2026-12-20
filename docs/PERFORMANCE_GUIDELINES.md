@@ -38,7 +38,7 @@ These are engineering targets, not verified guarantees. Device measurements requ
 ### 2.4 AI and Downloads
 - `LiteRtEngine` keeps the loaded engine across questions for the same model (reloads only on path/context change), serializes inference with a `Mutex`, and runs on `Dispatchers.IO`.
 - When the app UI becomes hidden (`TRIM_MEMORY_UI_HIDDEN`), `AppContainer.onTrimMemory` launches `LiteRtEngine.closeWhenIdle()`, which waits for the inference mutex and releases model memory; the next question reloads the engine.
-- Prompt assembly is budgeted: memory context capped at 10 items, history at last 6 turns, `PromptBudget.fit` trims memory/history to fit an estimated 1536-token input budget (2048 context − 512 output) based on chars/4; insights included in prompt capped at 6; system prompt asks for ~120 words.
+- Prompt assembly is budgeted: memory context capped at 10 items, history at last 6 turns, `PromptBudget.fit` trims memory/history to fit an estimated 1536-token input budget (2048 context − 512 output) based on chars/4. If the normal base prompt + question + 8 exceeds the budget, the orchestrator switches to compact snapshot text (categories/budgets/goals/bills max 6, insights max 3, omission notes); normal insights are capped at 6 with an omission note; system prompt asks for ~120 words.
 - Model download streams in 256 KB buffers, updates UI state at most every 250 ms, and computes SHA-256 during streaming.
 - Before download, `ModelDownloadPolicy` requires model size + 64 MB free space (unknown space does not block).
 - `cancelDownload()` cancels the job and deletes the `.part` file.
@@ -54,7 +54,7 @@ These are engineering targets, not verified guarantees. Device measurements requ
 
 1. **Memory pressure with local models**: Gemma 4 E2B (~2.3 GB) and INT8 Qwen (~585 MB) plus engine runtime can stress 6–8 GB devices; auto selection is RAM-gated and the engine now closes when the UI is hidden, but there is no handling for intermediate running-memory trim levels and no device measurements.
 2. **First inference latency**: engine initialization (`Engine.initialize()`) happens on first question after model switch/app start or after background unload; no pre-warm or loading indicator at engine level beyond pending answer state.
-3. **Snapshot not token-budgeted**: memory/history are trimmed to fit the 1536-token input budget, but the snapshot text (all categories/budgets/goals/bills/insights) is not truncated; an extremely large data set could still exceed the 2048-token working context.
+3. **Snapshot budgeting is heuristic**: memory/history are trimmed to fit the 1536-token input budget and a compact snapshot fallback caps list lengths (6 per list, 3 insights) with omission notes, but token counts use chars/4 rather than a real tokenizer; an extreme data set could still exceed the 2048-token working context.
 4. **Full-table snapshot**: every assistant question reads all transactions, occurrences, budgets, goals, contributions, bills, insights. Acceptable for typical usage; grows linearly with history.
 5. **No duplicate-scan in repository**: `findDuplicate` exists but is unused; duplicate prevention relies on UI guard and idempotency keys where used.
 6. **Room version 1 without migrations**: schema changes later require careful migration work; no destructive fallback.
@@ -76,7 +76,7 @@ These are engineering targets, not verified guarantees. Device measurements requ
   - Add baseline profile and startup profile before release; verify release build performance with R8.
   - Keep screens collecting narrow flows rather than whole-database flows where practical.
 - **AI**:
-  - Extend token budgeting to the snapshot itself (e.g., truncate oldest/lowest-priority sections) and add token tests with realistic large data sets.
+  - Validate compact snapshot limits with realistic large data sets and consider a real tokenizer if LiteRT-LM exposes one; keep omission notes so the model knows data was summarized.
   - Consider unloading on intermediate trim levels or low-memory callbacks if device testing shows pressure; pre-warm engine when Models screen shows ready state if UX allows.
   - Consider streaming output to improve perceived latency; add resumable download if needed.
   - Keep `activeSpec` auto selection RAM-gated (no fallback to models above detected RAM).

@@ -25,7 +25,7 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -38,6 +38,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -302,7 +303,7 @@ private fun BudgetCard(progress: BudgetProgress, categoryName: String, onEdit: (
             }
             Spacer(Modifier.width(8.dp))
             Column(horizontalAlignment = Alignment.End) {
-                Pill("${progress.utilizationPercent.toInt()}% · $stateLabel", soft, strong)
+                Pill("${progress.utilizationPercent.toInt()}% · $stateLabel", soft, content = strong)
                 Spacer(Modifier.height(4.dp))
                 IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
                     Icon(Icons.Rounded.DeleteOutline, contentDescription = "Hapus anggaran", tint = PoketaPalette.inkSoft, modifier = Modifier.size(18.dp))
@@ -865,7 +866,7 @@ private fun BillsTab(vm: PoketaViewModel, modifier: Modifier = Modifier) {
     Box(modifier = modifier.fillMaxSize()) {
         if (bills.isEmpty()) {
             EmptyState(
-                icon = Icons.Rounded.ReceiptLong,
+                icon = Icons.AutoMirrored.Rounded.ReceiptLong,
                 title = "Belum ada tagihan",
                 subtitle = "Catat tagihan rutin seperti listrik, internet, atau cicilan. Saat jatuh tempo, tandai lunas dan Poketa otomatis mencatat pengeluarannya.",
                 actionLabel = "Tambah tagihan",
@@ -1016,7 +1017,7 @@ private fun BillCard(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(DateFormats.formatDate(occurrence.dueDate), style = MaterialTheme.typography.bodyMedium, color = PoketaPalette.ink)
                             Spacer(Modifier.height(2.dp))
-                            Pill(pillText, soft, strong)
+                            Pill(pillText, soft, content = strong)
                         }
                         TextButton(onClick = { onPay(occurrence) }, contentPadding = PaddingValues(horizontal = 8.dp)) {
                             Text("Lunasi", color = PoketaPalette.limeDeep, fontWeight = FontWeight.SemiBold)
@@ -1124,7 +1125,7 @@ private fun BillSheet(
     var amountText by remember(editing?.id) { mutableStateOf(editing?.amount?.toString() ?: "") }
     var categoryId by remember(editing?.id) { mutableStateOf(editing?.categoryId) }
     var recurrenceIndex by remember(editing?.id) {
-        mutableStateOf(
+        mutableIntStateOf(
             when (editing?.recurrence) {
                 BillRecurrence.WEEKLY -> 1
                 BillRecurrence.MONTHLY -> 2
@@ -1137,7 +1138,7 @@ private fun BillSheet(
     var startDate by remember(editing?.id) { mutableStateOf(editing?.startDate ?: LocalDate.now()) }
     var hasEndDate by remember(editing?.id) { mutableStateOf(editing?.endDate != null) }
     var endDate by remember(editing?.id) { mutableStateOf(editing?.endDate ?: LocalDate.now().plusMonths(6)) }
-    var picking by remember { mutableStateOf(0) }
+    var picking by remember { mutableIntStateOf(0) }
     val recurrence = when (recurrenceIndex) {
         1 -> BillRecurrence.WEEKLY
         2 -> BillRecurrence.MONTHLY

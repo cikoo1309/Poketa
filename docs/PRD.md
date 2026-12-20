@@ -90,16 +90,16 @@ Core problems addressed:
 - Android auto backup and device transfer disabled (`allowBackup=false`, extraction rules exclude all domains), cleartext traffic disabled.
 - Encrypted backup format `POKB` v1 (PBKDF2-HMAC-SHA256, 120,000 iterations, 16-byte salt, 12-byte IV, AES-256-GCM) and explicit plaintext JSON export with warning; restore validates schema/IDs/amounts/foreign keys before replacing data in one transaction.
 - "Hapus semua data" wipes financial tables, memory, insights, and preferences, re-seeds defaults, and keeps downloaded model files separate (removable in Model AI).
-- Backup payload validation is a pure `BackupValidator` (unit-tested); model downloads check free space (model size + 64 MB); the LLM engine unloads when the UI is hidden; settings refresh notification permission state on resume.
+- Backup payload validation is a pure `BackupValidator` (unit-tested); model downloads check free space (model size + 64 MB); the LLM engine unloads when the UI is hidden; settings refresh notification permission state on resume; memory proposals dedupe by canonical key; prompt budgeting falls back to compact snapshot lists; model catalog URLs/sizes/SHA-256/licenses were verified against Hugging Face metadata/HEAD (actual download hash and inference still device-unverified).
 
 ## 6. Milestones and Current Status
 
 | Milestone | Scope | Status |
 |---|---|---|
-| Foundation v0.1 | Finance core, Room/SQLCipher, Compose UI, design system, sounds, backup | Implemented; JVM tests, lint (0 errors), debug + release assembly pass; no instrumented/device tests |
-| Intelligence v0.2 | LiteRT-LM, model manager, snapshot context, orchestrator, validation, local assistant | Implemented in code incl. prompt budgeting, RAM gating, free-space precheck, background unload; runtime/model artifacts unverified on device |
-| Cognitive Memory v0.3 | Structured memory, evidence, proposals, approval, Memory Center | Implemented in code; no dedicated unit/instrumented tests yet |
-| Proactive v0.4 | Detectors, priority, notifications, scheduling, feedback | Implemented in code; policy/detector unit tests added; notification runtime untested |
+| Foundation v0.1 | Finance core, Room/SQLCipher, Compose UI, design system, sounds, backup | Implemented; 136 JVM tests, lint 0 errors/5 version-only warnings, debug + release assembly pass; no instrumented/device tests |
+| Intelligence v0.2 | LiteRT-LM, model manager, snapshot context, orchestrator, validation, local assistant | Implemented in code incl. prompt budgeting + compact snapshot fallback, RAM gating, free-space precheck, background unload; catalog metadata verified, runtime/inference unverified on device |
+| Cognitive Memory v0.3 | Structured memory, evidence, proposals, approval, Memory Center | Implemented in code incl. canonical-key proposal dedupe (JVM-tested); Room integration and runtime untested |
+| Proactive v0.4 | Detectors, priority, notifications, scheduling, feedback | Implemented in code; policy/detector/reconciler unit tests added; notification runtime untested |
 | Hardening v1.0 | Security/perf validation, device matrix, accessibility, release readiness | Not complete (see `TASKS.md`, `IMPLEMENTATION_PROGRESS.md`) |
 
 ## 7. Non-Goals (unchanged)
@@ -120,7 +120,7 @@ No bank integration or sync, no automatic transfers/payments, no cloud sync, no 
 ## 9. Open Product Questions / Limitations
 
 - UI reference image from `poketa.md` is not present in the repository; visual fidelity to it is unverified.
-- Model download URLs/checksums and LiteRT-LM behavior on physical 6 GB devices are unverified.
+- Model catalog URLs/sizes/SHA-256/licenses match Hugging Face metadata/HEAD, but actual multi-GB downloads, computed hashes, and LiteRT-LM behavior on physical 6 GB devices are unverified.
 - Notification channels/digest rely on WorkManager timing (not exact alarms); digest time-of-day is not user-configurable.
 - No dark theme, no app lock/biometric gate, no CSV export, no conversational streaming.
 - Play Store release signing/minification is not validated.
