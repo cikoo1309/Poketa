@@ -70,7 +70,20 @@ class PoketaViewModel(application: Application) : AndroidViewModel(application) 
     private val _asking = MutableStateFlow(false)
     val asking: StateFlow<Boolean> = _asking.asStateFlow()
     private var nextChatId = 1L
-    private var newTransactionInFlight = false
+    private val transactionSaveCoordinator by lazy {
+        TransactionSaveCoordinator(
+            scope = viewModelScope,
+            addTransaction = { type, amount, categoryId, date, description ->
+                repo.addTransaction(type, amount, categoryId, date, description)
+            },
+            updateTransaction = { id, type, amount, categoryId, date, description ->
+                repo.updateTransaction(id, type, amount, categoryId, date, description)
+            },
+            onSaved = { isNew -> toast(if (isNew) "Transaksi disimpan" else "Transaksi diperbarui") },
+            onError = { toast(it) },
+            afterMutation = { afterMutation() }
+        )
+    }
 
     fun clearMessage() {
         _message.value = null
@@ -147,31 +160,7 @@ class PoketaViewModel(application: Application) : AndroidViewModel(application) 
         date: LocalDate,
         description: String?,
         onDone: () -> Unit = {}
-    ) {
-        if (editId == null) {
-            if (newTransactionInFlight) return
-            newTransactionInFlight = true
-        }
-        viewModelScope.launch {
-            try {
-                val result = if (editId == null) {
-                    repo.addTransaction(type, amount, categoryId, date, description)
-                } else {
-                    repo.updateTransaction(editId, type, amount, categoryId, date, description)
-                }
-                when (result) {
-                    is OpResult.Success -> {
-                        onDone()
-                        toast(if (editId == null) "Transaksi disimpan" else "Transaksi diperbarui")
-                        afterMutation()
-                    }
-                    is OpResult.Failure -> toast(result.message)
-                }
-            } finally {
-                if (editId == null) newTransactionInFlight = false
-            }
-        }
-    }
+    ) = transactionSaveCoordinator.save(editId, type, amount, categoryId, date, description, onDone)
 
     fun deleteTransaction(id: Long, onDone: () -> Unit = {}) = launchOp("Transaksi dihapus", onDone) { repo.deleteTransaction(id) }
 
