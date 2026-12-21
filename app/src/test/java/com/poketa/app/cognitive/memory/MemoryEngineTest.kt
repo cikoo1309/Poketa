@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -410,6 +411,52 @@ class MemoryEngineTest {
         assertEquals(2, evidence.size)
         assertTrue(evidence.any { it.kind == "USER_EDIT" })
         assertTrue(db.memoryDao().observeEventsFor(item.id).first().any { it.eventType == "USER_EDITED" })
+    }
+
+    @Test
+    fun setPinned_updatesFlagOrdersContextAndRecordsEvents() = runBlocking {
+        val now = Instant.parse("2026-12-20T00:00:00Z")
+        fun item(id: String, content: String, updatedAt: Instant) = MemoryItemEntity(
+            id = id,
+            type = MemoryType.GOAL,
+            content = content,
+            state = MemoryState.CONFIRMED,
+            sourceType = MemorySourceType.APP_EVENT,
+            createdAt = updatedAt,
+            updatedAt = updatedAt,
+            lastVerifiedAt = updatedAt
+        )
+        val dao = db.memoryDao()
+        dao.upsertItem(item("mem_old", "Target lama", now.minusSeconds(3600)))
+        dao.upsertItem(item("mem_new", "Fakta baru", now))
+        assertEquals(listOf("mem_new", "mem_old"), engine.buildContext(limit = 2).map { it.id })
+
+        assertTrue(engine.setPinned("mem_old", true, now))
+        val pinned = dao.getItem("mem_old")!!
+        assertTrue(pinned.pinned)
+        assertEquals(now.minusSeconds(3600), pinned.updatedAt)
+        assertEquals(listOf("mem_old", "mem_new"), engine.buildContext(limit = 2).map { it.id })
+        val events = dao.observeEventsFor("mem_old").first()
+        assertEquals(1, events.size)
+        assertEquals("PINNED", events.single().eventType)
+        assertEquals(now, events.single().createdAt)
+
+        assertTrue(engine.setPinned("mem_old", true, now.plusSeconds(1)))
+        assertEquals(1, dao.observeEventsFor("mem_old").first().size)
+
+        engine.rebuildSummaries()
+        val summary = dao.getSummaries().single()
+        assertTrue(summary.content.indexOf("Target lama") < summary.content.indexOf("Fakta baru"))
+
+        assertTrue(engine.setPinned("mem_old", false, now.plusSeconds(60)))
+        assertFalse(dao.getItem("mem_old")!!.pinned)
+        assertEquals(listOf("mem_new", "mem_old"), engine.buildContext(limit = 2).map { it.id })
+        val after = dao.observeEventsFor("mem_old").first()
+        assertEquals(2, after.size)
+        assertTrue(after.any { it.eventType == "UNPINNED" && it.createdAt == now.plusSeconds(60) })
+
+        assertFalse(engine.setPinned("missing", true, now))
+        assertEquals(2, dao.observeEventsFor("mem_old").first().size)
     }
 
     @Test

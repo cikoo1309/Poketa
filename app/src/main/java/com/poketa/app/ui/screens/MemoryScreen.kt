@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -186,7 +187,9 @@ private fun MemoryListTab(vm: PoketaViewModel, items: List<MemoryItemEntity>, su
     var deleting by remember { mutableStateOf<MemoryItemEntity?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     val grouped = remember(items) {
-        items.sortedByDescending { it.updatedAt }.groupBy { it.type }
+        items
+            .sortedWith(compareByDescending<MemoryItemEntity> { it.pinned }.thenByDescending { it.updatedAt })
+            .groupBy { it.type }
     }
 
     if (items.isEmpty()) {
@@ -250,6 +253,17 @@ private fun MemoryListTab(vm: PoketaViewModel, items: List<MemoryItemEntity>, su
                             Spacer(Modifier.width(6.dp))
                         }
                         Spacer(Modifier.weight(1f))
+                        IconButton(
+                            onClick = { vm.setMemoryPinned(item.id, !item.pinned) },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.PushPin,
+                                contentDescription = if (item.pinned) "Lepas sematan memori" else "Sematkan memori",
+                                tint = if (item.pinned) PoketaPalette.limeDeep else PoketaPalette.inkSoft,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
                         IconButton(onClick = { editing = item }, modifier = Modifier.size(32.dp)) {
                             Icon(Icons.Rounded.Edit, contentDescription = "Sunting memori", tint = PoketaPalette.inkSoft, modifier = Modifier.size(17.dp))
                         }

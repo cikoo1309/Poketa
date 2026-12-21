@@ -392,6 +392,22 @@ class MemoryEngine(private val db: PoketaDatabase) {
         }
     }
 
+    suspend fun setPinned(memoryId: String, pinned: Boolean, now: Instant = Instant.now()): Boolean =
+        db.withTransaction {
+            val item = dao.getItem(memoryId) ?: return@withTransaction false
+            if (item.pinned == pinned) return@withTransaction true
+            dao.updateItem(item.copy(pinned = pinned))
+            dao.insertEvent(
+                MemoryEventEntity(
+                    memoryId = memoryId,
+                    eventType = if (pinned) "PINNED" else "UNPINNED",
+                    description = if (pinned) "Memori disematkan pengguna" else "Sematan memori dilepas pengguna",
+                    createdAt = now
+                )
+            )
+            true
+        }
+
     suspend fun deleteMemory(memoryId: String) {
         db.withTransaction {
             val item = dao.getItem(memoryId) ?: return@withTransaction

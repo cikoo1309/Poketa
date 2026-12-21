@@ -249,6 +249,12 @@ class PoketaViewModel(application: Application) : AndroidViewModel(application) 
             else OpResult.Failure("Memori gagal diperbarui")
         }
 
+    fun setMemoryPinned(id: String, pinned: Boolean) =
+        launchOp(if (pinned) "Memori disematkan" else "Sematan memori dilepas") {
+            if (container.memoryEngine.setPinned(id, pinned)) OpResult.Success(Unit)
+            else OpResult.Failure("Sematan memori gagal diperbarui")
+        }
+
     fun deleteMemory(id: String) =
         launchOp("Memori dihapus") {
             container.memoryEngine.deleteMemory(id)
