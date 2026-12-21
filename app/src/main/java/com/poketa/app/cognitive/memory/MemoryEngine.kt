@@ -21,6 +21,7 @@ import com.poketa.app.core.model.SavingsGoalEntity
 import com.poketa.app.core.util.DateFormats
 import com.poketa.app.core.util.Money
 import com.poketa.app.data.local.PoketaDatabase
+import java.time.Duration
 import java.time.Instant
 import java.time.YearMonth
 import java.time.format.TextStyle
@@ -252,7 +253,8 @@ class MemoryEngine(private val db: PoketaDatabase) {
         type: MemoryType,
         content: String,
         reason: String,
-        sourceSnippet: String?
+        sourceSnippet: String?,
+        now: Instant = Instant.now()
     ): Long? {
         val clean = content.trim()
         if (clean.isEmpty()) return null
@@ -260,25 +262,39 @@ class MemoryEngine(private val db: PoketaDatabase) {
         if (key.isEmpty()) return null
         val prefs = preferences()
         if (!prefs.allowInferredProposals) return null
-        val sameKey = dao.getAllProposals().filter { MemoryTextNormalizer.canonicalKey(it.content) == key }
+        val allProposals = dao.getAllProposals()
+        val sameKey = allProposals.filter { MemoryTextNormalizer.canonicalKey(it.content) == key }
         if (sameKey.any { it.state == ProposalState.REJECTED || it.state == ProposalState.APPROVED }) return null
+        val matchesActiveMemory = dao.getItems().any {
+            (it.state == MemoryState.CONFIRMED || it.state == MemoryState.OBSERVED) &&
+                MemoryTextNormalizer.canonicalKey(it.content) == key
+        }
+        if (matchesActiveMemory) return null
         sameKey.firstOrNull { it.state == ProposalState.PENDING }?.let { return it.id }
+        if (isProposalRateLimited(allProposals, now)) return null
         val id = dao.insertProposal(
             MemoryProposalEntity(
                 type = type,
                 content = clean,
                 reason = reason,
                 sourceSnippet = sourceSnippet?.take(280),
-                state = ProposalState.PENDING
+                state = ProposalState.PENDING,
+                createdAt = now
             )
         )
         dao.insertEvent(
             MemoryEventEntity(
                 eventType = "PROPOSAL_CREATED",
-                description = "Usulan memori baru menunggu persetujuan pengguna"
+                description = "Usulan memori baru menunggu persetujuan pengguna",
+                createdAt = now
             )
         )
         return id
+    }
+
+    private fun isProposalRateLimited(proposals: List<MemoryProposalEntity>, now: Instant): Boolean {
+        val cutoff = now.minus(PROPOSAL_RATE_WINDOW)
+        return proposals.count { it.createdAt.isAfter(cutoff) } >= MAX_PROPOSALS_PER_WINDOW
     }
 
     suspend fun approveProposal(proposalId: Long, editedContent: String? = null): Boolean {
@@ -436,4 +452,9 @@ class MemoryEngine(private val db: PoketaDatabase) {
         dao.getContextItems(Instant.now(), limit)
 
     suspend fun countMemories(): Int = dao.countItems()
+
+    companion object {
+        val PROPOSAL_RATE_WINDOW: Duration = Duration.ofMinutes(10)
+        const val MAX_PROPOSALS_PER_WINDOW = 10
+    }
 }

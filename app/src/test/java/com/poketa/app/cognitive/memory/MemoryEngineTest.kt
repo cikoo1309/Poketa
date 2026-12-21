@@ -305,6 +305,70 @@ class MemoryEngineTest {
     }
 
     @Test
+    fun proposeFromConversation_suppressesContentMatchingActiveMemory() = runBlocking {
+        engine.ensureDefaults()
+        engine.recordOpeningBalance("Dompet Utama", 1_000_000L)
+        val item = db.memoryDao().getBySourceRef("account:opening_balance")!!
+        val variant = "  ${item.content.uppercase()}!!!  "
+
+        assertNull(engine.proposeFromConversation(MemoryType.FINANCIAL_FACT, variant, "Disebut pengguna", null))
+        assertTrue(db.memoryDao().getAllProposals().isEmpty())
+
+        db.memoryDao().updateItem(item.copy(state = MemoryState.STALE))
+        assertNotNull(engine.proposeFromConversation(MemoryType.FINANCIAL_FACT, variant, "Disebut pengguna", null))
+        assertEquals(1, db.memoryDao().getAllProposals().size)
+    }
+
+    @Test
+    fun proposeFromConversation_rateLimitsNewProposalsWithinWindow() = runBlocking {
+        engine.ensureDefaults()
+        val windowStart = Instant.parse("2026-12-20T03:00:00Z")
+        val createdIds = (1..MemoryEngine.MAX_PROPOSALS_PER_WINDOW).map { index ->
+            engine.proposeFromConversation(
+                MemoryType.GOAL,
+                "Target pengguna $index",
+                "Alasan",
+                null,
+                now = windowStart
+            )
+        }
+        assertTrue(createdIds.all { it != null })
+
+        assertNull(
+            engine.proposeFromConversation(
+                MemoryType.GOAL,
+                "Target pengguna tambahan",
+                "Alasan",
+                null,
+                now = windowStart.plusSeconds(60)
+            )
+        )
+        assertEquals(
+            createdIds.first(),
+            engine.proposeFromConversation(
+                MemoryType.GOAL,
+                "target pengguna 1",
+                "Alasan",
+                null,
+                now = windowStart.plusSeconds(60)
+            )
+        )
+        assertEquals(MemoryEngine.MAX_PROPOSALS_PER_WINDOW, db.memoryDao().getAllProposals().size)
+
+        val afterWindow = windowStart.plus(MemoryEngine.PROPOSAL_RATE_WINDOW).plusSeconds(1)
+        assertNotNull(
+            engine.proposeFromConversation(
+                MemoryType.GOAL,
+                "Target pengguna tambahan",
+                "Alasan",
+                null,
+                now = afterWindow
+            )
+        )
+        assertEquals(MemoryEngine.MAX_PROPOSALS_PER_WINDOW + 1, db.memoryDao().getAllProposals().size)
+    }
+
+    @Test
     fun editMemory_validatesAndRecordsUserEdit() = runBlocking {
         engine.recordOpeningBalance("Dompet Utama", 1_000_000L)
         val item = db.memoryDao().getBySourceRef("account:opening_balance")!!
