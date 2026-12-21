@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.Upsert
 import com.poketa.app.core.model.AccountEntity
 import com.poketa.app.core.model.BillEntity
 import com.poketa.app.core.model.BillOccurrenceEntity
@@ -37,7 +38,7 @@ interface AccountDao {
     @Query("SELECT * FROM accounts WHERE id = 1")
     suspend fun get(): AccountEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsert(account: AccountEntity)
 
     @Query("DELETE FROM accounts")
@@ -377,7 +378,7 @@ interface MemoryDao {
     )
     suspend fun getContextItems(now: Instant, limit: Int): List<MemoryItemEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertItem(item: MemoryItemEntity)
 
     @Update

@@ -387,7 +387,11 @@ class FinanceRepository(
 
     private suspend fun regenerateOccurrences(bill: BillEntity, today: LocalDate) {
         if (!bill.isActive) return
-        billDao.deleteOpenOccurrencesFrom(bill.id, today, FinanceCore.UNPAID_BILL_STATUSES.toList())
+        billDao.deleteOpenOccurrencesFrom(
+            bill.id,
+            today,
+            (FinanceCore.UNPAID_BILL_STATUSES + BillStatus.CANCELLED).toList()
+        )
         val through = when (bill.recurrence) {
             BillRecurrence.ONCE -> if (bill.startDate.isAfter(today.plusMonths(3))) bill.startDate else today.plusMonths(3)
             BillRecurrence.YEARLY -> today.plusYears(1)
