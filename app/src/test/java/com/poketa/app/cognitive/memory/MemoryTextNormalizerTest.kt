@@ -45,4 +45,36 @@ class MemoryTextNormalizerTest {
             MemoryTextNormalizer.canonicalKey("Pengguna tidak suka kopi")
         )
     }
+
+    @Test
+    fun dedupeKey_normalizesCommonParaphraseVariants() {
+        assertEquals(
+            MemoryTextNormalizer.dedupeKey("Pengguna suka kopi"),
+            MemoryTextNormalizer.dedupeKey("aku menyukai kopi")
+        )
+        assertEquals(
+            MemoryTextNormalizer.dedupeKey("Pengguna ingin dana darurat"),
+            MemoryTextNormalizer.dedupeKey("saya mau dana darurat")
+        )
+        assertEquals(
+            MemoryTextNormalizer.dedupeKey("Pengguna tidak suka kopi"),
+            MemoryTextNormalizer.dedupeKey("aku gak suka kopi")
+        )
+    }
+
+    @Test
+    fun dedupeKey_doesNotMergeDistinctFacts() {
+        assertNotEquals(
+            MemoryTextNormalizer.dedupeKey("Pengguna suka kopi"),
+            MemoryTextNormalizer.dedupeKey("Pengguna suka teh")
+        )
+        assertNotEquals(
+            MemoryTextNormalizer.dedupeKey("Pengguna ingin dana darurat Rp 10.000.000"),
+            MemoryTextNormalizer.dedupeKey("Pengguna ingin dana darurat Rp 20.000.000")
+        )
+        assertNotEquals(
+            MemoryTextNormalizer.dedupeKey("Pengguna suka kopi"),
+            MemoryTextNormalizer.dedupeKey("Pengguna tidak suka kopi")
+        )
+    }
 }

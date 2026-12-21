@@ -258,16 +258,16 @@ class MemoryEngine(private val db: PoketaDatabase) {
     ): Long? {
         val clean = content.trim()
         if (clean.isEmpty()) return null
-        val key = MemoryTextNormalizer.canonicalKey(clean)
+        val key = MemoryTextNormalizer.dedupeKey(clean)
         if (key.isEmpty()) return null
         val prefs = preferences()
         if (!prefs.allowInferredProposals) return null
         val allProposals = dao.getAllProposals()
-        val sameKey = allProposals.filter { MemoryTextNormalizer.canonicalKey(it.content) == key }
+        val sameKey = allProposals.filter { MemoryTextNormalizer.dedupeKey(it.content) == key }
         if (sameKey.any { it.state == ProposalState.REJECTED || it.state == ProposalState.APPROVED }) return null
         val matchesActiveMemory = dao.getItems().any {
             (it.state == MemoryState.CONFIRMED || it.state == MemoryState.OBSERVED) &&
-                MemoryTextNormalizer.canonicalKey(it.content) == key
+                MemoryTextNormalizer.dedupeKey(it.content) == key
         }
         if (matchesActiveMemory) return null
         sameKey.firstOrNull { it.state == ProposalState.PENDING }?.let { return it.id }

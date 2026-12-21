@@ -320,6 +320,29 @@ class MemoryEngineTest {
     }
 
     @Test
+    fun proposeFromConversation_suppressesCommonParaphraseVariants() = runBlocking {
+        engine.ensureDefaults()
+        val proposalId = engine.proposeFromConversation(
+            MemoryType.GOAL,
+            "aku mau beli sepeda",
+            "Disebut pengguna",
+            null
+        )!!
+        assertEquals(
+            proposalId,
+            engine.proposeFromConversation(MemoryType.GOAL, "saya ingin beli sepeda", "Disebut pengguna", null)
+        )
+        assertEquals(1, db.memoryDao().getAllProposals().size)
+
+        assertTrue(engine.approveProposal(proposalId))
+        assertNull(
+            engine.proposeFromConversation(MemoryType.GOAL, "Aku mau beli sepeda.", "Disebut pengguna", null)
+        )
+        assertEquals(1, db.memoryDao().getAllProposals().size)
+        assertEquals(1, db.memoryDao().countItems())
+    }
+
+    @Test
     fun proposeFromConversation_rateLimitsNewProposalsWithinWindow() = runBlocking {
         engine.ensureDefaults()
         val windowStart = Instant.parse("2026-12-20T03:00:00Z")
