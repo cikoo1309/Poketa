@@ -19,6 +19,8 @@ import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
+private fun inlinePromptText(text: String): String = PromptBuilder.sanitizeInline(text)
+
 data class UpcomingBillItem(
     val occurrence: BillOccurrenceEntity,
     val billName: String,
@@ -91,7 +93,7 @@ data class FinanceSnapshot(
         val billLimit = if (compact) COMPACT_LIST_LIMIT else Int.MAX_VALUE
         val insightLimit = if (compact) COMPACT_INSIGHT_LIMIT else 6
         appendLine("Tanggal hari ini: ${DateFormats.formatDate(today)}")
-        appendLine("Akun: $accountName (saldo awal ${Money.format(openingBalance)})")
+        appendLine("Akun: ${inlinePromptText(accountName)} (saldo awal ${Money.format(openingBalance)})")
         appendLine("Saldo aktual: ${Money.format(actualBalance)}")
         appendLine("Saldo proyeksi setelah tagihan belum lunas: ${Money.format(projectedBalance)}")
         appendLine(
@@ -107,7 +109,7 @@ data class FinanceSnapshot(
             appendLine("Pengeluaran bersih per kategori bulan ini:")
             val shownCategories = categorySpending.take(categoryLimit)
             shownCategories.forEach { spend ->
-                appendLine("- ${categoryName(spend.categoryId)}: ${Money.format(spend.total)} (${spend.transactionCount} transaksi, ${spend.sharePercent}%)")
+                appendLine("- ${inlinePromptText(categoryName(spend.categoryId))}: ${Money.format(spend.total)} (${spend.transactionCount} transaksi, ${spend.sharePercent}%)")
             }
             if (categorySpending.size > shownCategories.size) {
                 appendLine("- ... dan ${categorySpending.size - shownCategories.size} kategori lain tidak ditampilkan karena batas panjang konteks.")
@@ -119,7 +121,7 @@ data class FinanceSnapshot(
             appendLine("Anggaran bulan ini:")
             val shownBudgets = budgets.take(budgetLimit)
             shownBudgets.forEach { (p, name) ->
-                appendLine("- $name: terpakai ${Money.format(p.used)} dari batas ${Money.format(p.budget.limitAmount)}, sisa ${Money.format(p.remaining)}, status ${p.state}, utilization ${p.utilizationPercent}%")
+                appendLine("- ${inlinePromptText(name)}: terpakai ${Money.format(p.used)} dari batas ${Money.format(p.budget.limitAmount)}, sisa ${Money.format(p.remaining)}, status ${p.state}, utilization ${p.utilizationPercent}%")
             }
             if (budgets.size > shownBudgets.size) {
                 appendLine("- ... dan ${budgets.size - shownBudgets.size} anggaran lain tidak ditampilkan karena batas panjang konteks.")
@@ -131,7 +133,7 @@ data class FinanceSnapshot(
             appendLine("Target tabungan:")
             val shownGoals = goals.take(goalLimit)
             shownGoals.forEach { brief ->
-                appendLine("- ${brief.goal.name}: terkumpul ${Money.format(brief.progress.saved)} dari ${Money.format(brief.goal.targetAmount)} (${brief.progress.percent}%), status ${brief.goal.status}, sisa ${Money.format(brief.progress.remaining)}")
+                appendLine("- ${inlinePromptText(brief.goal.name)}: terkumpul ${Money.format(brief.progress.saved)} dari ${Money.format(brief.goal.targetAmount)} (${brief.progress.percent}%), status ${brief.goal.status}, sisa ${Money.format(brief.progress.remaining)}")
             }
             if (goals.size > shownGoals.size) {
                 appendLine("- ... dan ${goals.size - shownGoals.size} target lain tidak ditampilkan karena batas panjang konteks.")
@@ -148,7 +150,7 @@ data class FinanceSnapshot(
                     item.daysUntil == 0L -> "jatuh tempo hari ini"
                     else -> "jatuh tempo dalam ${item.daysUntil} hari"
                 }
-                appendLine("- ${item.billName}: ${Money.format(item.occurrence.amount)}, ${DateFormats.formatDate(item.occurrence.dueDate)}, $timing, status ${item.effectiveStatus}")
+                appendLine("- ${inlinePromptText(item.billName)}: ${Money.format(item.occurrence.amount)}, ${DateFormats.formatDate(item.occurrence.dueDate)}, $timing, status ${item.effectiveStatus}")
             }
             if (upcomingBills.size > shownBills.size) {
                 appendLine("- ... dan ${upcomingBills.size - shownBills.size} tagihan lain tidak ditampilkan karena batas panjang konteks.")
@@ -159,7 +161,7 @@ data class FinanceSnapshot(
         } else {
             appendLine("Wawasan aktif:")
             val shownInsights = insights.take(insightLimit)
-            shownInsights.forEach { appendLine("- [${it.priority}] ${it.title}: ${it.body}") }
+            shownInsights.forEach { appendLine("- [${it.priority}] ${inlinePromptText(it.title)}: ${inlinePromptText(it.body)}") }
             if (insights.size > shownInsights.size) {
                 appendLine("- ... dan ${insights.size - shownInsights.size} wawasan lain tidak ditampilkan karena batas panjang konteks.")
             }

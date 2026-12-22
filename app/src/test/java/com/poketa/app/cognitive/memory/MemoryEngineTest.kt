@@ -339,8 +339,48 @@ class MemoryEngineTest {
         assertNull(
             engine.proposeFromConversation(MemoryType.GOAL, "Aku mau beli sepeda.", "Disebut pengguna", null)
         )
+        assertNull(
+            engine.proposeFromConversation(MemoryType.GOAL, "gue pingin beli sepeda", "Disebut pengguna", null)
+        )
         assertEquals(1, db.memoryDao().getAllProposals().size)
         assertEquals(1, db.memoryDao().countItems())
+    }
+
+    @Test
+    fun proposeFromConversation_suppressesColloquialVariantsAndKeepsDistinctGoals() = runBlocking {
+        engine.ensureDefaults()
+        val firstId = engine.proposeFromConversation(
+            MemoryType.GOAL,
+            "gue pingin nabung dana darurat",
+            "Disebut pengguna",
+            null
+        )!!
+        assertEquals(
+            firstId,
+            engine.proposeFromConversation(
+                MemoryType.GOAL,
+                "Saya ingin menabung dana darurat",
+                "Disebut pengguna",
+                null
+            )
+        )
+        val distinctId = engine.proposeFromConversation(
+            MemoryType.GOAL,
+            "gue pingin nabung dana pendidikan",
+            "Disebut pengguna",
+            null
+        )
+        assertNotNull(distinctId)
+        assertTrue(distinctId != firstId)
+        val negatedId = engine.proposeFromConversation(
+            MemoryType.GOAL,
+            "gue gamau nabung dana darurat",
+            "Disebut pengguna",
+            null
+        )
+        assertNotNull(negatedId)
+        assertTrue(negatedId != firstId && negatedId != distinctId)
+        assertEquals(3, db.memoryDao().getAllProposals().size)
     }
 
     @Test

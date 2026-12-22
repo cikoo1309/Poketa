@@ -63,6 +63,35 @@ class MemoryTextNormalizerTest {
     }
 
     @Test
+    fun dedupeKey_normalizesColloquialVariants() {
+        assertEquals(
+            MemoryTextNormalizer.dedupeKey("Pengguna ingin menabung dana darurat"),
+            MemoryTextNormalizer.dedupeKey("gue pingin nabung dana darurat")
+        )
+        assertEquals(
+            MemoryTextNormalizer.dedupeKey("Pengguna tidak ingin membeli motor"),
+            MemoryTextNormalizer.dedupeKey("gw gamau beli motor")
+        )
+        assertEquals(
+            MemoryTextNormalizer.dedupeKey("Pengguna tidak bisa membayar cicilan"),
+            MemoryTextNormalizer.dedupeKey("aku gakbisa bayar cicilan")
+        )
+        assertEquals("pengguna memakai gawai", MemoryTextNormalizer.dedupeKey("Pengguna memakai gawai"))
+    }
+
+    @Test
+    fun dedupeKey_keepsNegationIntentAndAmountsDistinct() {
+        assertNotEquals(
+            MemoryTextNormalizer.dedupeKey("Pengguna ingin membeli motor"),
+            MemoryTextNormalizer.dedupeKey("Pengguna tidak ingin membeli motor")
+        )
+        assertNotEquals(
+            MemoryTextNormalizer.dedupeKey("Pengguna tidak bisa membayar cicilan Rp 500.000"),
+            MemoryTextNormalizer.dedupeKey("Pengguna tidak bisa membayar cicilan Rp 1.000.000")
+        )
+    }
+
+    @Test
     fun dedupeKey_doesNotMergeDistinctFacts() {
         assertNotEquals(
             MemoryTextNormalizer.dedupeKey("Pengguna suka kopi"),

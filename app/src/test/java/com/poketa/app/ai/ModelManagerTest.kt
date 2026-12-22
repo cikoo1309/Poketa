@@ -26,7 +26,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 import java.io.IOException
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
@@ -173,6 +175,134 @@ class ModelManagerTest {
         assertTrue(manager.statusOf(model).installed)
         assertEquals(0, secondRequests.get())
         assertFalse(manager.fileFor(second).exists())
+    }
+
+    @Test
+    fun download_followsRedirectAndInstallsFinalPayload() = runBlocking {
+        val payload = ByteArray(8192) { (it % 197).toByte() }
+        val redirectRequests = AtomicInteger(0)
+        val finalRequests = AtomicInteger(0)
+        server.createContext("/redirect") { exchange ->
+            redirectRequests.incrementAndGet()
+            exchange.responseHeaders.add("Location", baseUrl + "/redirected-final")
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
+        }
+        server.createContext("/redirected-final") { exchange ->
+            finalRequests.incrementAndGet()
+            exchange.respond(200, payload)
+        }
+        val model = spec(
+            url = baseUrl + "/redirect",
+            sizeBytes = payload.size.toLong(),
+            sha256 = sha256(payload),
+            fileName = "redirected.litertlm"
+        )
+
+        manager.startDownload(model, scope)
+
+        val state = withTimeout(10_000) {
+            manager.downloadState.first { !it.active && (it.message == "Model siap digunakan" || it.error != null) }
+        }
+        assertEquals("Model siap digunakan", state.message)
+        assertNull(state.error)
+        assertEquals(1, redirectRequests.get())
+        assertEquals(1, finalRequests.get())
+        assertArrayEquals(payload, manager.fileFor(model).readBytes())
+        assertFalse(partFile(model).exists())
+        assertTrue(manager.statusOf(model).installed)
+    }
+
+    @Test
+    fun download_midStreamNetworkFailureDeletesPartialFileAndReportsError() = runBlocking {
+        val listener = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
+        val model = spec(
+            url = "http://127.0.0.1:${listener.localPort}/broken",
+            sizeBytes = 200_000,
+            sha256 = "0".repeat(64),
+            fileName = "broken.litertlm"
+        )
+        val serverTask = serverExecutor.submit {
+            listener.accept().use { socket ->
+                val reader = socket.getInputStream().bufferedReader()
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    if (line.isEmpty()) break
+                }
+                val out = socket.getOutputStream()
+                out.write("HTTP/1.1 200 OK\r\nContent-Length: 200000\r\nConnection: close\r\n\r\n".toByteArray())
+                out.write(ByteArray(4096) { 3 })
+                out.flush()
+            }
+        }
+
+        try {
+            manager.startDownload(model, scope)
+            val state = withTimeout(10_000) { manager.downloadState.first { it.error != null } }
+            assertFalse(state.active)
+            assertNull(state.message)
+            assertEquals(model.id, state.modelId)
+            val error = requireNotNull(state.error)
+            assertTrue(error.startsWith("Unduhan gagal: "))
+            assertTrue(error.endsWith(". Periksa koneksi internet lalu coba lagi."))
+            assertFalse(manager.fileFor(model).exists())
+            assertFalse(partFile(model).exists())
+            assertFalse(manager.statusOf(model).installed)
+        } finally {
+            listener.close()
+            serverTask.get(5, TimeUnit.SECONDS)
+        }
+    }
+
+    @Test
+    fun download_chunkedResponseWithoutContentLengthUsesSpecSizeForProgress() = runBlocking {
+        val payload = ByteArray(200_000) { (it % 223).toByte() }
+        val chunkSent = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        server.createContext("/chunked") { exchange ->
+            try {
+                exchange.sendResponseHeaders(200, 0)
+                exchange.responseBody.use { out ->
+                    out.write(payload, 0, 64 * 1024)
+                    out.flush()
+                    chunkSent.countDown()
+                    release.await(5, TimeUnit.SECONDS)
+                    out.write(payload, 64 * 1024, payload.size - 64 * 1024)
+                    out.flush()
+                }
+            } catch (_: IOException) {
+            }
+        }
+        val model = spec(
+            url = baseUrl + "/chunked",
+            sizeBytes = payload.size.toLong(),
+            sha256 = sha256(payload),
+            fileName = "chunked.litertlm"
+        )
+
+        try {
+            manager.startDownload(model, scope)
+            assertTrue(chunkSent.await(5, TimeUnit.SECONDS))
+            val progress = withTimeout(5_000) {
+                manager.downloadState.first { it.active && it.bytesDownloaded > 0L }
+            }
+            assertEquals(payload.size.toLong(), progress.totalBytes)
+            assertTrue(progress.bytesDownloaded in 1 until payload.size.toLong())
+            assertTrue(progress.progress > 0f && progress.progress < 1f)
+            assertEquals("Mengunduh model...", progress.message)
+            release.countDown()
+        } finally {
+            release.countDown()
+        }
+
+        val finalState = withTimeout(10_000) {
+            manager.downloadState.first { !it.active && (it.message == "Model siap digunakan" || it.error != null) }
+        }
+        assertEquals("Model siap digunakan", finalState.message)
+        assertNull(finalState.error)
+        assertArrayEquals(payload, manager.fileFor(model).readBytes())
+        assertFalse(partFile(model).exists())
+        assertTrue(manager.statusOf(model).installed)
     }
 
     @Test
@@ -348,6 +478,76 @@ class ModelManagerTest {
         assertFalse(partFile(model).exists())
         assertFalse(manager.fileFor(model).exists())
         assertFalse(manager.statusOf(model).installed)
+    }
+
+    @Test
+    fun cancelDownloadThenImmediateRestart_staleJobCannotCleanPartOrOverwriteState() = runBlocking {
+        val payload = ByteArray(300_000) { (it % 229).toByte() }
+        val firstChunkSent = CountDownLatch(1)
+        val releaseFirst = CountDownLatch(1)
+        val secondChunkSent = CountDownLatch(1)
+        val releaseSecond = CountDownLatch(1)
+        val requestCount = AtomicInteger(0)
+        server.createContext("/restart") { exchange ->
+            val request = requestCount.incrementAndGet()
+            try {
+                exchange.sendResponseHeaders(200, payload.size.toLong())
+                exchange.responseBody.use { out ->
+                    out.write(payload, 0, 64 * 1024)
+                    out.flush()
+                    if (request == 1) {
+                        firstChunkSent.countDown()
+                        releaseFirst.await(5, TimeUnit.SECONDS)
+                    } else {
+                        secondChunkSent.countDown()
+                        releaseSecond.await(5, TimeUnit.SECONDS)
+                    }
+                    out.write(payload, 64 * 1024, payload.size - 64 * 1024)
+                    out.flush()
+                }
+            } catch (_: IOException) {
+            }
+        }
+        val model = spec(
+            url = baseUrl + "/restart",
+            sizeBytes = payload.size.toLong(),
+            sha256 = sha256(payload),
+            fileName = "restart.litertlm"
+        )
+        var firstJob: Job? = null
+        try {
+            manager.startDownload(model, scope)
+            assertTrue(firstChunkSent.await(5, TimeUnit.SECONDS))
+            withTimeout(5_000) { manager.downloadState.first { it.active && it.bytesDownloaded > 0L } }
+            firstJob = scope.coroutineContext[Job]!!.children.single()
+
+            manager.cancelDownload()
+            manager.startDownload(model, scope)
+            assertTrue(secondChunkSent.await(5, TimeUnit.SECONDS))
+            withTimeout(5_000) { manager.downloadState.first { it.active && it.bytesDownloaded > 0L } }
+
+            releaseFirst.countDown()
+            withTimeout(5_000) { firstJob.join() }
+
+            val duringRestart = manager.downloadState.value
+            assertTrue(duringRestart.active)
+            assertEquals("Mengunduh model...", duringRestart.message)
+            assertTrue(partFile(model).exists())
+
+            releaseSecond.countDown()
+            val finished = withTimeout(10_000) {
+                manager.downloadState.first { !it.active && (it.message == "Model siap digunakan" || it.error != null) }
+            }
+            assertEquals("Model siap digunakan", finished.message)
+            assertNull(finished.error)
+            assertArrayEquals(payload, manager.fileFor(model).readBytes())
+            assertFalse(partFile(model).exists())
+            assertTrue(manager.statusOf(model).installed)
+        } finally {
+            releaseFirst.countDown()
+            releaseSecond.countDown()
+            firstJob?.join()
+        }
     }
 
     @Test
