@@ -5,7 +5,11 @@
 
 # Room
 -keep class * extends androidx.room.RoomDatabase
--keep @androidx.room.Entity class *
+-keep @androidx.room.Entity class * { *; }
+
+# Backup JSON: Gson reflection needs stable field names and generic signatures
+-keep class com.poketa.app.core.model.** { *; }
+-keep class com.poketa.app.data.backup.** { *; }
 
 # SQLCipher
 -keep class net.zetetic.database.** { *; }
