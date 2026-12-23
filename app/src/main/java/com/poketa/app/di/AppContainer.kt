@@ -49,6 +49,7 @@ class AppContainer(private val context: Context) {
         appScope.launch {
             runCatching {
                 repository.ensureSeeded()
+                memoryEngine.pruneExpiredMemories()
                 repository.refreshInsights()
                 proactiveNotifier.dispatchPendingInsights()
             }

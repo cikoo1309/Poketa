@@ -37,6 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 
@@ -497,6 +498,74 @@ class MemoryEngineTest {
 
         assertFalse(engine.setPinned("missing", true, now))
         assertEquals(2, dao.observeEventsFor("mem_old").first().size)
+    }
+
+    @Test
+    fun pruneExpiredMemories_respectsRetentionPinnedAndRebuildsSummaries() = runBlocking {
+        val now = Instant.parse("2026-12-20T00:00:00Z")
+        fun item(
+            id: String,
+            updatedAt: Instant,
+            pinned: Boolean = false,
+            state: MemoryState = MemoryState.CONFIRMED
+        ) = MemoryItemEntity(
+            id = id,
+            type = MemoryType.FINANCIAL_FACT,
+            content = id,
+            state = state,
+            sourceType = MemorySourceType.APP_EVENT,
+            createdAt = updatedAt,
+            updatedAt = updatedAt,
+            lastVerifiedAt = updatedAt,
+            pinned = pinned
+        )
+        val dao = db.memoryDao()
+        dao.upsertItem(item("mem_old", now.minus(Duration.ofDays(31))))
+        dao.upsertItem(item("mem_old_stale", now.minus(Duration.ofDays(45)), state = MemoryState.STALE))
+        dao.upsertItem(item("mem_boundary", now.minus(Duration.ofDays(30))))
+        dao.upsertItem(item("mem_recent", now.minus(Duration.ofDays(5))))
+        dao.upsertItem(item("mem_pinned_old", now.minus(Duration.ofDays(100)), pinned = true))
+        dao.insertEvidence(MemoryEvidenceEntity(memoryId = "mem_old", kind = "BUDGET", description = "Bukti lama"))
+        dao.insertRelation(MemoryRelationEntity(fromMemoryId = "mem_old", toMemoryId = "mem_recent", relationType = "related"))
+        dao.insertEvent(MemoryEventEntity(memoryId = "mem_old", eventType = "CREATED", description = "Event lama"))
+        dao.insertSummary(MemorySummaryEntity(content = "Lama", memoryIdsCsv = "mem_old,mem_recent"))
+        dao.insertSummary(MemorySummaryEntity(content = "Lain", memoryIdsCsv = "mem_other"))
+
+        assertEquals(0, engine.pruneExpiredMemories(now))
+        assertEquals(5, dao.countItems())
+        assertTrue(dao.getAllEvents().none { it.eventType == "MEMORY_PRUNED" })
+
+        engine.updatePreferences(MemoryPreferenceEntity(retentionDays = 30))
+        assertEquals(2, engine.pruneExpiredMemories(now))
+
+        assertNull(dao.getItem("mem_old"))
+        assertNull(dao.getItem("mem_old_stale"))
+        assertTrue(dao.getEvidence("mem_old").isEmpty())
+        assertTrue(dao.observeEventsFor("mem_old").first().isEmpty())
+        assertTrue(dao.getAllRelations().isEmpty())
+        assertNotNull(dao.getItem("mem_boundary"))
+        assertNotNull(dao.getItem("mem_recent"))
+        assertNotNull(dao.getItem("mem_pinned_old"))
+
+        val summaries = dao.getSummaries()
+        assertTrue(summaries.none { it.content == "Lama" })
+        assertTrue(summaries.any { it.content == "Lain" && it.memoryIdsCsv == "mem_other" })
+        val rebuilt = summaries.first { it.content.startsWith("Ringkasan 3 memori aktif:") }
+        assertEquals(setOf("mem_boundary", "mem_recent", "mem_pinned_old"), rebuilt.memoryIdsCsv.split(',').toSet())
+        val prunedEvent = dao.getAllEvents().single { it.eventType == "MEMORY_PRUNED" }
+        assertTrue(prunedEvent.description.contains("2 memori lama"))
+        assertTrue(prunedEvent.description.contains("30 hari"))
+        assertNull(prunedEvent.memoryId)
+
+        val eventCount = dao.getAllEvents().size
+        val summaryCount = dao.getSummaries().size
+        assertEquals(0, engine.pruneExpiredMemories(now))
+        assertEquals(eventCount, dao.getAllEvents().size)
+        assertEquals(summaryCount, dao.getSummaries().size)
+
+        engine.updatePreferences(MemoryPreferenceEntity(retentionDays = -5))
+        assertEquals(0, engine.pruneExpiredMemories(now.plus(Duration.ofDays(400))))
+        assertNotNull(dao.getItem("mem_boundary"))
     }
 
     @Test

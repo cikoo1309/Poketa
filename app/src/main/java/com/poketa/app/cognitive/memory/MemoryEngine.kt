@@ -408,15 +408,45 @@ class MemoryEngine(private val db: PoketaDatabase) {
             true
         }
 
+    private suspend fun removeSummariesReferencing(memoryIds: Set<String>) {
+        if (memoryIds.isEmpty()) return
+        val affected = dao.getSummaries().filter { summary ->
+            summary.memoryIdsCsv.split(',').any { it in memoryIds }
+        }
+        if (affected.isNotEmpty()) dao.deleteSummaries(affected.map { it.id })
+    }
+
+    suspend fun pruneExpiredMemories(now: Instant = Instant.now()): Int {
+        val retentionDays = preferences().retentionDays
+        if (retentionDays <= 0) return 0
+        val cutoff = now.minus(Duration.ofDays(retentionDays.toLong()))
+        return db.withTransaction {
+            val expired = dao.getItems().filter { !it.pinned && it.updatedAt.isBefore(cutoff) }
+            if (expired.isEmpty()) return@withTransaction 0
+            val ids = expired.map { it.id }
+            ids.forEach { id ->
+                dao.deleteItem(id)
+                dao.deleteEventsFor(id)
+            }
+            removeSummariesReferencing(ids.toSet())
+            rebuildSummaries()
+            dao.insertEvent(
+                MemoryEventEntity(
+                    eventType = "MEMORY_PRUNED",
+                    description = "${ids.size} memori lama dihapus otomatis oleh kebijakan retensi ($retentionDays hari)",
+                    createdAt = now
+                )
+            )
+            ids.size
+        }
+    }
+
     suspend fun deleteMemory(memoryId: String) {
         db.withTransaction {
             val item = dao.getItem(memoryId) ?: return@withTransaction
             dao.deleteItem(memoryId)
             dao.deleteEventsFor(memoryId)
-            val affected = dao.getSummaries().filter { summary ->
-                summary.memoryIdsCsv.split(',').contains(memoryId)
-            }
-            if (affected.isNotEmpty()) dao.deleteSummaries(affected.map { it.id })
+            removeSummariesReferencing(setOf(memoryId))
             rebuildSummaries()
             dao.insertEvent(
                 MemoryEventEntity(

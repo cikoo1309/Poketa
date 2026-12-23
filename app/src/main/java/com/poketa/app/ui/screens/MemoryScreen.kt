@@ -77,6 +77,13 @@ import com.poketa.app.ui.components.poketaFieldColors
 import com.poketa.app.ui.components.rememberFeedback
 import com.poketa.app.ui.theme.PoketaPalette
 
+private val RETENTION_OPTIONS = listOf(
+    0 to "Selamanya",
+    30 to "30 hari",
+    90 to "90 hari",
+    365 to "1 tahun"
+)
+
 private fun memoryTypeLabel(type: MemoryType): String = when (type) {
     MemoryType.IDENTITY -> "Identitas"
     MemoryType.FINANCIAL_FACT -> "Fakta keuangan"
@@ -484,6 +491,14 @@ private fun PreferencesTab(
     val feedback = rememberFeedback()
     val prefs = preferences ?: MemoryPreferenceEntity()
     var confirmClear by remember { mutableStateOf(false) }
+    val retentionOptions = remember(prefs.retentionDays) {
+        val current = prefs.retentionDays.takeIf { it > 0 } ?: 0
+        if (RETENTION_OPTIONS.any { it.first == current }) {
+            RETENTION_OPTIONS
+        } else {
+            (RETENTION_OPTIONS + (current to "$current hari")).sortedBy { it.first }
+        }
+    }
 
     Column(
         modifier = modifier
@@ -521,9 +536,33 @@ private fun PreferencesTab(
                     vm.updateMemoryPreferences(prefs.copy(requireApprovalForConversationFacts = value))
                 }
             )
+            Spacer(Modifier.height(10.dp))
+            Text("Retensi memori", style = MaterialTheme.typography.titleSmall, color = PoketaPalette.ink)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Memori yang tidak diperbarui lebih lama dari batas ini dihapus otomatis. Memori yang disematkan selalu dipertahankan.",
+                style = MaterialTheme.typography.bodySmall,
+                color = PoketaPalette.inkSoft
+            )
+            Spacer(Modifier.height(8.dp))
+            SegmentedTabs(
+                options = retentionOptions.map { it.second },
+                selectedIndex = retentionOptions.indexOfFirst { it.first == (prefs.retentionDays.takeIf { days -> days > 0 } ?: 0) },
+                onSelect = { index ->
+                    val days = retentionOptions[index].first
+                    if (days != prefs.retentionDays) {
+                        feedback.tap()
+                        vm.updateMemoryPreferences(prefs.copy(retentionDays = days))
+                    }
+                }
+            )
             Spacer(Modifier.height(6.dp))
             Text(
-                "Retensi: memori disimpan sampai kamu menghapusnya. Tidak ada data memori yang dikirim keluar perangkat.",
+                if (prefs.retentionDays <= 0) {
+                    "Retensi: memori disimpan sampai kamu menghapusnya."
+                } else {
+                    "Retensi aktif: ${prefs.retentionDays} hari sejak pembaruan terakhir."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = PoketaPalette.inkSoft
             )

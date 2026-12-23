@@ -267,11 +267,19 @@ class PoketaViewModel(application: Application) : AndroidViewModel(application) 
             OpResult.Success(Unit)
         }
 
-    fun updateMemoryPreferences(preferences: MemoryPreferenceEntity) =
-        launchOp {
-            container.memoryEngine.updatePreferences(preferences)
-            OpResult.Success(Unit)
+    fun updateMemoryPreferences(preferences: MemoryPreferenceEntity) {
+        viewModelScope.launch {
+            runCatching {
+                container.memoryEngine.updatePreferences(preferences)
+                container.memoryEngine.pruneExpiredMemories()
+            }.onSuccess { removed ->
+                if (removed > 0) toast("Preferensi disimpan; $removed memori lama dihapus")
+                afterMutation()
+            }.onFailure {
+                toast("Preferensi memori gagal disimpan")
+            }
         }
+    }
 
     fun regenerateSummaries() =
         launchOp("Ringkasan memori diperbarui") {
