@@ -209,7 +209,10 @@ fun BackupScreen(vm: PoketaViewModel, onBack: () -> Unit) {
 
     pendingImportUri?.let { uri ->
         val passphraseState = remember(uri) { TextFieldState() }
+        val passphrase = passphraseState.text.toString()
         var working by remember { mutableStateOf(false) }
+        var error by remember(uri) { mutableStateOf<String?>(null) }
+        LaunchedEffect(passphrase) { error = null }
         PoketaSheet(onDismiss = { if (!working) pendingImportUri = null }) {
             Text("Pulihkan Cadangan", style = MaterialTheme.typography.titleLarge, color = PoketaPalette.ink)
             Spacer(Modifier.height(4.dp))
@@ -234,13 +237,22 @@ fun BackupScreen(vm: PoketaViewModel, onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = PoketaPalette.warning
             )
+            if (error != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(error!!, style = MaterialTheme.typography.bodySmall, color = PoketaPalette.danger)
+            }
             Spacer(Modifier.height(16.dp))
             PrimaryButton(
                 text = if (working) "Memulihkan…" else "Pulihkan Sekarang",
                 enabled = !working,
                 onClick = {
                     working = true
-                    vm.importBackup(uri, passphraseState.text.toString().trim()) { ok ->
+                    error = null
+                    vm.importBackup(
+                        uri = uri,
+                        passphrase = passphrase.trim(),
+                        onError = { message -> error = message }
+                    ) { ok ->
                         working = false
                         if (ok) {
                             pendingImportUri = null

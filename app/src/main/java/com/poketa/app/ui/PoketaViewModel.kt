@@ -379,7 +379,12 @@ class PoketaViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun importBackup(uri: Uri, passphrase: String, onDone: (Boolean) -> Unit) {
+    fun importBackup(
+        uri: Uri,
+        passphrase: String,
+        onError: ((String) -> Unit)? = null,
+        onDone: (Boolean) -> Unit
+    ) {
         viewModelScope.launch {
             val result = runCatching {
                 withContext(Dispatchers.IO) {
@@ -391,7 +396,8 @@ class PoketaViewModel(application: Application) : AndroidViewModel(application) 
             val outcome = result.getOrNull()
             when {
                 result.isFailure -> {
-                    toast("Gagal membaca berkas cadangan: ${result.exceptionOrNull()?.message ?: "kesalahan tidak diketahui"}")
+                    val message = "Gagal membaca berkas cadangan: ${result.exceptionOrNull()?.message ?: "kesalahan tidak diketahui"}"
+                    if (onError != null) onError(message) else toast(message)
                     onDone(false)
                 }
                 outcome is OpResult.Success -> {
@@ -401,10 +407,14 @@ class PoketaViewModel(application: Application) : AndroidViewModel(application) 
                     onDone(true)
                 }
                 outcome is OpResult.Failure -> {
-                    toast(outcome.message)
+                    if (onError != null) onError(outcome.message) else toast(outcome.message)
                     onDone(false)
                 }
-                else -> onDone(false)
+                else -> {
+                    val message = "Restore gagal: hasil tidak diketahui"
+                    if (onError != null) onError(message) else toast(message)
+                    onDone(false)
+                }
             }
         }
     }
