@@ -2,6 +2,9 @@ package com.poketa.app
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -15,6 +18,7 @@ import androidx.compose.ui.test.click
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.poketa.app.core.model.CategoryKind
+import com.poketa.app.core.model.TransactionType
 import com.poketa.app.core.util.OpResult
 import com.poketa.app.ui.PoketaViewModel
 import com.poketa.app.ui.screens.TransactionsScreen
@@ -26,6 +30,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.LocalDate
 
 @RunWith(AndroidJUnit4::class)
 class TransactionsScreenTest {
@@ -140,6 +145,130 @@ class TransactionsScreenTest {
                     .filter { it.description == note || it.description == editedNote }
                     .forEach { db.transactionDao().deleteById(it.id) }
                 db.categoryDao().getById(categoryId)?.let { db.categoryDao().delete(it) }
+            }
+        }
+    }
+
+    @Test
+    fun searchAndTypeFilters_showOnlyMatchingTransactionsAndEmptyState() {
+        val app = ApplicationProvider.getApplicationContext<PoketaApplication>()
+        val container = app.container
+        val db = container.database
+        val suffix = System.nanoTime()
+        val expenseCategoryName = "Cari Keluar $suffix"
+        val incomeCategoryName = "Cari Masuk $suffix"
+        val alpha = "alpha-$suffix"
+        val beta = "beta-$suffix"
+        val gamma = "gamma-$suffix"
+        val missing = "tidak-ada-$suffix"
+        var expenseCategoryId = -1L
+        var incomeCategoryId = -1L
+        val transactionIds = mutableListOf<Long>()
+
+        try {
+            runBlocking {
+                container.repository.ensureSeeded()
+                val expenseCategory = container.repository.addCategory(expenseCategoryName, CategoryKind.EXPENSE)
+                assertTrue(expenseCategory is OpResult.Success)
+                expenseCategoryId = (expenseCategory as OpResult.Success).data
+                val incomeCategory = container.repository.addCategory(incomeCategoryName, CategoryKind.INCOME)
+                assertTrue(incomeCategory is OpResult.Success)
+                incomeCategoryId = (incomeCategory as OpResult.Success).data
+
+                val addedExpense = container.repository.addTransaction(
+                    type = TransactionType.EXPENSE,
+                    amount = 11_111L,
+                    categoryId = expenseCategoryId,
+                    date = LocalDate.now(),
+                    description = alpha,
+                    idempotencyKey = "ui-filter-expense-$suffix"
+                )
+                assertTrue(addedExpense is OpResult.Success)
+                transactionIds += (addedExpense as OpResult.Success).data
+                val addedIncome = container.repository.addTransaction(
+                    type = TransactionType.INCOME,
+                    amount = 22_222L,
+                    categoryId = incomeCategoryId,
+                    date = LocalDate.now(),
+                    description = beta,
+                    idempotencyKey = "ui-filter-income-$suffix"
+                )
+                assertTrue(addedIncome is OpResult.Success)
+                transactionIds += (addedIncome as OpResult.Success).data
+                val addedRefund = container.repository.addTransaction(
+                    type = TransactionType.REFUND,
+                    amount = 3_333L,
+                    categoryId = expenseCategoryId,
+                    date = LocalDate.now(),
+                    description = gamma,
+                    idempotencyKey = "ui-filter-refund-$suffix"
+                )
+                assertTrue(addedRefund is OpResult.Success)
+                transactionIds += (addedRefund as OpResult.Success).data
+            }
+
+            val vm = PoketaViewModel(app)
+            composeRule.setContent {
+                PoketaTheme {
+                    TransactionsScreen(vm)
+                }
+            }
+            waitForText("Transaksi")
+            composeRule.waitUntil(20_000) {
+                composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty()
+            }
+
+            composeRule.onNode(hasSetTextAction()).performTextInput(suffix.toString())
+            waitForText(alpha, substring = true)
+            waitForText(beta, substring = true)
+            waitForText(gamma, substring = true)
+
+            fun clickFilter(label: String) {
+                composeRule.onNode(hasText(label) and hasClickAction()).performClick()
+            }
+
+            clickFilter("Masuk")
+            waitForText(beta, substring = true)
+            assertTrue(composeRule.onAllNodesWithText(alpha, substring = true).fetchSemanticsNodes().isEmpty())
+            assertTrue(composeRule.onAllNodesWithText(gamma, substring = true).fetchSemanticsNodes().isEmpty())
+
+            clickFilter("Refund")
+            waitForText(gamma, substring = true)
+            assertTrue(composeRule.onAllNodesWithText(alpha, substring = true).fetchSemanticsNodes().isEmpty())
+            assertTrue(composeRule.onAllNodesWithText(beta, substring = true).fetchSemanticsNodes().isEmpty())
+
+            clickFilter("Keluar")
+            waitForText(alpha, substring = true)
+            assertTrue(composeRule.onAllNodesWithText(beta, substring = true).fetchSemanticsNodes().isEmpty())
+            assertTrue(composeRule.onAllNodesWithText(gamma, substring = true).fetchSemanticsNodes().isEmpty())
+
+            clickFilter("Semua")
+            waitForText(alpha, substring = true)
+            waitForText(beta, substring = true)
+            waitForText(gamma, substring = true)
+
+            composeRule.onNode(hasSetTextAction()).performTextClearance()
+            composeRule.onNode(hasSetTextAction()).performTextInput(missing)
+            waitForText("Tidak ada yang cocok")
+            waitForText("Coba ubah kata kunci pencarian atau filter jenis transaksi.")
+            assertTrue(composeRule.onAllNodesWithText(alpha, substring = true).fetchSemanticsNodes().isEmpty())
+            assertTrue(composeRule.onAllNodesWithText(beta, substring = true).fetchSemanticsNodes().isEmpty())
+            assertTrue(composeRule.onAllNodesWithText(gamma, substring = true).fetchSemanticsNodes().isEmpty())
+
+            composeRule.onNode(hasSetTextAction()).performTextClearance()
+            composeRule.onNode(hasSetTextAction()).performTextInput(expenseCategoryName)
+            waitForText(alpha, substring = true)
+            waitForText(gamma, substring = true)
+            assertTrue(composeRule.onAllNodesWithText(beta, substring = true).fetchSemanticsNodes().isEmpty())
+        } finally {
+            runBlocking {
+                transactionIds.forEach { id -> db.transactionDao().deleteById(id) }
+                db.transactionDao().getAll()
+                    .filter { it.description in setOf(alpha, beta, gamma) }
+                    .forEach { db.transactionDao().deleteById(it.id) }
+                listOf(expenseCategoryId, incomeCategoryId).forEach { id ->
+                    if (id != -1L) db.categoryDao().getById(id)?.let { db.categoryDao().delete(it) }
+                }
             }
         }
     }
