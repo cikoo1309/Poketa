@@ -55,8 +55,8 @@ fun ModelsScreen(vm: PoketaViewModel, onBack: () -> Unit) {
     val feedback = rememberFeedback()
     val manager = vm.container.modelManager
     val totalRam = remember { manager.totalRamGb() }
-    val statuses = remember(download) { manager.allStatuses() }
-    val activeSpec = remember(settings.aiBackend, download) { manager.activeSpec(settings.aiBackend) }
+    val statuses = manager.allStatuses()
+    val activeSpec = remember(settings.aiBackend, statuses) { manager.activeSpec(settings.aiBackend) }
     val backendOptions = remember(statuses) { listOf("auto", "local") + statuses.filter { it.installed }.map { it.spec.id } }
     var deleting by remember { mutableStateOf<ModelSpec?>(null) }
 
