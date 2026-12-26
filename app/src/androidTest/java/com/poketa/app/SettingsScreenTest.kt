@@ -1,12 +1,24 @@
 package com.poketa.app
 
+import android.Manifest
+import android.content.ContextWrapper
+import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -15,8 +27,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
+import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.poketa.app.core.finance.FinanceCore
+import com.poketa.app.core.model.AccountEntity
 import com.poketa.app.core.model.ApprovalStatus
 import com.poketa.app.core.model.BillRecurrence
 import com.poketa.app.core.model.CategoryKind
@@ -26,7 +42,9 @@ import com.poketa.app.core.model.MemoryProposalEntity
 import com.poketa.app.core.model.MemorySourceType
 import com.poketa.app.core.model.MemoryState
 import com.poketa.app.core.model.MemoryType
+import com.poketa.app.core.model.TransactionEntity
 import com.poketa.app.core.model.TransactionType
+import com.poketa.app.core.util.Money
 import com.poketa.app.core.util.OpResult
 import com.poketa.app.ui.PoketaViewModel
 import com.poketa.app.ui.screens.SettingsScreen
@@ -306,6 +324,225 @@ class SettingsScreenTest {
                 prefs.setReducedMotion(original.reducedMotion)
                 prefs.setSoundEnabled(original.soundEnabled)
             }
+        }
+    }
+
+    @Test
+    fun openingBalanceSheet_cancelThenSaveUpdatesAccountAndDisplayedBalances() {
+        val app = ApplicationProvider.getApplicationContext<PoketaApplication>()
+        val container = app.container
+        val db = container.database
+        val repo = container.repository
+        val initialOpening = 1_250_000L
+        val attemptedOpening = 9_999_999L
+        val savedOpening = 2_750_000L
+        val expenseAmount = 125_000L
+        var originalAccount: AccountEntity? = null
+        var originalMemoryPreferences: MemoryPreferenceEntity? = null
+        var transactionId = -1L
+        var transactions: List<TransactionEntity> = emptyList()
+
+        runBlocking {
+            repo.ensureSeeded()
+            originalAccount = db.accountDao().get()
+            assertNotNull(originalAccount)
+            val memoryPreferences = db.memoryDao().getPreferences() ?: MemoryPreferenceEntity()
+            originalMemoryPreferences = memoryPreferences
+            db.memoryDao().upsertPreferences(memoryPreferences.copy(autoCaptureAppEvents = false))
+            db.accountDao().upsert(originalAccount!!.copy(openingBalance = initialOpening))
+            val categoryId = db.categoryDao().getAll().first { it.kind == CategoryKind.EXPENSE }.id
+            val added = repo.addTransaction(
+                type = TransactionType.EXPENSE,
+                amount = expenseAmount,
+                categoryId = categoryId,
+                date = LocalDate.now(),
+                description = "Opening balance test ${System.nanoTime()}"
+            )
+            assertTrue(added is OpResult.Success)
+            transactionId = (added as OpResult.Success).data
+            transactions = db.transactionDao().getAll()
+        }
+
+        try {
+            val vm = PoketaViewModel(app)
+            composeRule.setContent {
+                PoketaTheme {
+                    SettingsScreen(
+                        vm = vm,
+                        onOpenCategories = {},
+                        onOpenBackup = {},
+                        onOpenModels = {},
+                        onOpenMemory = {},
+                        onOpenInsights = {},
+                        onDataWiped = {}
+                    )
+                }
+            }
+            waitForText("Saldo awal")
+            val initialActual = FinanceCore.actualBalance(initialOpening, transactions)
+            waitForText("Saldo aktual saat ini ${Money.format(initialActual)}")
+
+            composeRule.onNodeWithText("Ubah").performClick()
+            waitForText("Ubah Saldo Awal")
+            composeRule.onNode(hasSetTextAction()).performTextReplacement(attemptedOpening.toString())
+            composeRule.onNodeWithText("Batal").performClick()
+            waitForTextGone("Ubah Saldo Awal")
+            composeRule.waitForIdle()
+            assertEquals(initialOpening, runBlocking { db.accountDao().get()?.openingBalance })
+            waitForText("Saldo aktual saat ini ${Money.format(initialActual)}")
+
+            composeRule.onNodeWithText("Ubah").performClick()
+            waitForText("Ubah Saldo Awal")
+            val reopenedValue = composeRule.onNode(hasSetTextAction()).fetchSemanticsNode()
+                .config[SemanticsProperties.EditableText].text
+            assertEquals(initialOpening.toString(), reopenedValue)
+            composeRule.onNodeWithText("Batal").performClick()
+
+            composeRule.onNodeWithText("Ubah").performClick()
+            waitForText("Ubah Saldo Awal")
+            composeRule.onNode(hasSetTextAction()).performTextReplacement(savedOpening.toString())
+            composeRule.onNodeWithText("Simpan Saldo Awal").performClick()
+            composeRule.waitUntil(20_000) {
+                runBlocking { db.accountDao().get()?.openingBalance == savedOpening }
+            }
+            waitForTextGone("Ubah Saldo Awal")
+            val savedActual = FinanceCore.actualBalance(savedOpening, transactions)
+            waitForText("Saldo aktual saat ini ${Money.format(savedActual)}")
+            assertTrue(
+                composeRule.onAllNodesWithText(Money.format(savedOpening)).fetchSemanticsNodes().isNotEmpty()
+            )
+        } finally {
+            runBlocking {
+                if (transactionId > 0L) db.transactionDao().deleteById(transactionId)
+                originalAccount?.let { db.accountDao().upsert(it) }
+                originalMemoryPreferences?.let { db.memoryDao().upsertPreferences(it) }
+            }
+        }
+    }
+
+    @Test
+    fun settingsNavigationRows_invokeMatchingCallbacks() {
+        val app = ApplicationProvider.getApplicationContext<PoketaApplication>()
+        val opened = mutableListOf<String>()
+        var wiped = false
+        val vm = PoketaViewModel(app)
+        composeRule.setContent {
+            PoketaTheme {
+                SettingsScreen(
+                    vm = vm,
+                    onOpenCategories = { opened += "categories" },
+                    onOpenBackup = { opened += "backup" },
+                    onOpenModels = { opened += "models" },
+                    onOpenMemory = { opened += "memory" },
+                    onOpenInsights = { opened += "insights" },
+                    onDataWiped = { wiped = true }
+                )
+            }
+        }
+        waitForText("Model AI lokal")
+
+        val rows = listOf(
+            "Model AI lokal" to "models",
+            "Pusat Memori" to "memory",
+            "Wawasan" to "insights",
+            "Kategori" to "categories",
+            "Cadangan & Pemulihan" to "backup"
+        )
+        rows.forEach { (title, route) ->
+            composeRule.onNode(hasText(title) and hasClickAction())
+                .performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertEquals(rows.takeWhile { it.second != route }.map { it.second } + route, opened)
+        }
+        assertFalse(wiped)
+    }
+
+    private class DeniedNotificationsContext(base: android.content.Context) : ContextWrapper(base) {
+        override fun checkPermission(permission: String, pid: Int, uid: Int): Int =
+            if (permission == Manifest.permission.POST_NOTIFICATIONS) {
+                PackageManager.PERMISSION_DENIED
+            } else {
+                super.checkPermission(permission, pid, uid)
+            }
+
+        override fun checkSelfPermission(permission: String): Int =
+            if (permission == Manifest.permission.POST_NOTIFICATIONS) {
+                PackageManager.PERMISSION_DENIED
+            } else {
+                super.checkSelfPermission(permission)
+            }
+    }
+
+    @Test
+    fun notificationPermissionRequest_deniedThenGrantedUpdatesBannerAndPill() {
+        val app = ApplicationProvider.getApplicationContext<PoketaApplication>()
+        val prefs = app.container.preferences
+        val original = runBlocking { prefs.current() }
+        runBlocking { prefs.setNotificationsEnabled(true) }
+
+        var permissionResult = false
+        val requestedPermissions = mutableListOf<String>()
+        val registry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?
+            ) {
+                requestedPermissions += input as String
+                @Suppress("UNCHECKED_CAST")
+                dispatchResult(requestCode, permissionResult as O)
+            }
+        }
+        val owner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry: ActivityResultRegistry = registry
+        }
+        val context = DeniedNotificationsContext(app)
+
+        try {
+            val vm = PoketaViewModel(app)
+            composeRule.setContent {
+                CompositionLocalProvider(
+                    LocalContext provides context,
+                    LocalActivityResultRegistryOwner provides owner
+                ) {
+                    PoketaTheme {
+                        SettingsScreen(
+                            vm = vm,
+                            onOpenCategories = {},
+                            onOpenBackup = {},
+                            onOpenModels = {},
+                            onOpenMemory = {},
+                            onOpenInsights = {},
+                            onDataWiped = {}
+                        )
+                    }
+                }
+            }
+            waitForText("Notifikasi")
+            waitForText("Izinkan notifikasi")
+            composeRule.onNodeWithText("Izinkan notifikasi").performScrollTo().performClick()
+            composeRule.waitUntil(10_000) { requestedPermissions.size == 1 }
+            composeRule.onNodeWithText("Izinkan notifikasi").assertIsDisplayed()
+            assertTrue(
+                composeRule.onAllNodesWithText("Izin notifikasi aktif")
+                    .fetchSemanticsNodes().isEmpty()
+            )
+
+            permissionResult = true
+            composeRule.onNodeWithText("Izinkan notifikasi").performScrollTo().performClick()
+            composeRule.waitUntil(10_000) { requestedPermissions.size == 2 }
+            waitForText("Izin notifikasi aktif")
+            waitForTextGone("Izinkan notifikasi")
+            assertEquals(
+                listOf(
+                    Manifest.permission.POST_NOTIFICATIONS,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ),
+                requestedPermissions
+            )
+        } finally {
+            runBlocking { prefs.setNotificationsEnabled(original.notificationsEnabled) }
         }
     }
 
