@@ -4,6 +4,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
@@ -134,6 +136,175 @@ class SettingsScreenTest {
             runBlocking {
                 prefs.setSoundEnabled(original.soundEnabled)
                 prefs.setSoundVolume(original.soundVolume)
+            }
+        }
+    }
+
+    @Test
+    fun notificationQuietHoursAndDisplayToggles_persistUserSettings() {
+        val app = ApplicationProvider.getApplicationContext<PoketaApplication>()
+        val prefs = app.container.preferences
+        val original = runBlocking { prefs.current() }
+        runBlocking {
+            prefs.setNotificationsEnabled(true)
+            prefs.setImmediateDelivery(true)
+            prefs.setDailyDigest(true)
+            prefs.setBillAlerts(true)
+            prefs.setBudgetAlerts(true)
+            prefs.setSpendingChanges(true)
+            prefs.setSavingsProgress(true)
+            prefs.setPersonalInsights(true)
+            prefs.setQuietHoursEnabled(true)
+            prefs.setQuietStartHour(21)
+            prefs.setQuietEndHour(8)
+            prefs.setMaxDailyOrdinary(2)
+            prefs.setCooldownMinutes(360)
+            prefs.setHapticsEnabled(true)
+            prefs.setReducedMotion(false)
+            prefs.setSoundEnabled(true)
+        }
+
+        fun waitForPrefs(predicate: (com.poketa.app.data.prefs.UserSettings) -> Boolean) {
+            composeRule.waitUntil(10_000) {
+                runBlocking { predicate(prefs.current()) }
+            }
+            composeRule.waitForIdle()
+        }
+
+        try {
+            val vm = PoketaViewModel(app)
+            composeRule.setContent {
+                PoketaTheme {
+                    SettingsScreen(
+                        vm = vm,
+                        onOpenCategories = {},
+                        onOpenBackup = {},
+                        onOpenModels = {},
+                        onOpenMemory = {},
+                        onOpenInsights = {},
+                        onDataWiped = {}
+                    )
+                }
+            }
+            waitForText("Notifikasi")
+            waitForText("21:00")
+            waitForText("08:00")
+            waitForText("2 per hari")
+            waitForText("6 jam")
+
+            composeRule.onNode(hasText("21:00") and hasClickAction())
+                .performScrollTo().performClick()
+            composeRule.onNode(hasText("20:00") and hasClickAction())
+                .performScrollTo().performClick()
+            waitForPrefs { it.quietStartHour == 20 }
+            waitForText("20:00")
+
+            composeRule.onNode(hasText("08:00") and hasClickAction())
+                .performScrollTo().performClick()
+            composeRule.onNode(hasText("06:00") and hasClickAction())
+                .performScrollTo().performClick()
+            waitForPrefs { it.quietEndHour == 6 }
+            waitForText("06:00")
+
+            composeRule.onNode(hasText("2 per hari") and hasClickAction())
+                .performScrollTo().performClick()
+            composeRule.onNode(hasText("4 per hari") and hasClickAction()).performClick()
+            waitForPrefs { it.maxDailyOrdinary == 4 }
+            waitForText("4 per hari")
+
+            composeRule.onNode(hasText("6 jam") and hasClickAction())
+                .performScrollTo().performClick()
+            composeRule.onNode(hasText("15 menit") and hasClickAction()).performClick()
+            waitForPrefs { it.cooldownMinutes == 15 }
+            waitForText("15 menit")
+
+            toggleForLabel("Pengiriman langsung").assertIsOn().performClick()
+            waitForPrefs { !it.immediateDelivery }
+            toggleForLabel("Ringkasan harian").assertIsOn().performClick()
+            waitForPrefs { !it.dailyDigest }
+            toggleForLabel("Tagihan & jatuh tempo").assertIsOn().performClick()
+            waitForPrefs { !it.billAlerts }
+            toggleForLabel("Anggaran").assertIsOn().performClick()
+            waitForPrefs { !it.budgetAlerts }
+            toggleForLabel("Perubahan pengeluaran").assertIsOn().performClick()
+            waitForPrefs { !it.spendingChanges }
+            toggleForLabel("Progres tabungan").assertIsOn().performClick()
+            waitForPrefs { !it.savingsProgress }
+            toggleForLabel("Wawasan personal").assertIsOn().performClick()
+            waitForPrefs { !it.personalInsights }
+
+            toggleForLabel("Jam tenang").assertIsOn().performClick()
+            waitForPrefs { !it.quietHoursEnabled }
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithText("Mulai").fetchSemanticsNodes().isEmpty() &&
+                    composeRule.onAllNodesWithText("Selesai").fetchSemanticsNodes().isEmpty()
+            }
+            toggleForLabel("Jam tenang").assertIsOff().performClick()
+            waitForPrefs { it.quietHoursEnabled }
+            waitForText("Mulai")
+            waitForText("20:00")
+            waitForText("06:00")
+
+            toggleForLabel("Aktifkan notifikasi").assertIsOn().performClick()
+            waitForPrefs { !it.notificationsEnabled }
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithText("Pengiriman langsung").fetchSemanticsNodes().isEmpty() &&
+                    composeRule.onAllNodesWithText("Ringkasan harian").fetchSemanticsNodes().isEmpty() &&
+                    composeRule.onAllNodesWithText("Jam tenang").fetchSemanticsNodes().isEmpty() &&
+                    composeRule.onAllNodesWithText("Mulai").fetchSemanticsNodes().isEmpty() &&
+                    composeRule.onAllNodesWithText("Batas notifikasi biasa per hari").fetchSemanticsNodes().isEmpty()
+            }
+            toggleForLabel("Aktifkan notifikasi").assertIsOff().performClick()
+            waitForPrefs { it.notificationsEnabled }
+            waitForText("Pengiriman langsung")
+            toggleForLabel("Pengiriman langsung").assertIsOff()
+            toggleForLabel("Ringkasan harian").assertIsOff()
+            toggleForLabel("Jam tenang").assertIsOn()
+            waitForText("20:00")
+            waitForText("06:00")
+
+            toggleForLabel("Getaran").assertIsOn().performClick()
+            waitForPrefs { !it.hapticsEnabled }
+            toggleForLabel("Kurangi animasi").assertIsOff().performClick()
+            waitForPrefs { it.reducedMotion }
+            toggleForLabel("Kurangi animasi").assertIsOn()
+
+            runBlocking {
+                val saved = prefs.current()
+                assertTrue(saved.notificationsEnabled)
+                assertFalse(saved.immediateDelivery)
+                assertFalse(saved.dailyDigest)
+                assertFalse(saved.billAlerts)
+                assertFalse(saved.budgetAlerts)
+                assertFalse(saved.spendingChanges)
+                assertFalse(saved.savingsProgress)
+                assertFalse(saved.personalInsights)
+                assertTrue(saved.quietHoursEnabled)
+                assertEquals(20, saved.quietStartHour)
+                assertEquals(6, saved.quietEndHour)
+                assertEquals(4, saved.maxDailyOrdinary)
+                assertEquals(15, saved.cooldownMinutes)
+                assertFalse(saved.hapticsEnabled)
+                assertTrue(saved.reducedMotion)
+            }
+        } finally {
+            runBlocking {
+                prefs.setNotificationsEnabled(original.notificationsEnabled)
+                prefs.setImmediateDelivery(original.immediateDelivery)
+                prefs.setDailyDigest(original.dailyDigest)
+                prefs.setBillAlerts(original.billAlerts)
+                prefs.setBudgetAlerts(original.budgetAlerts)
+                prefs.setSpendingChanges(original.spendingChanges)
+                prefs.setSavingsProgress(original.savingsProgress)
+                prefs.setPersonalInsights(original.personalInsights)
+                prefs.setQuietHoursEnabled(original.quietHoursEnabled)
+                prefs.setQuietStartHour(original.quietStartHour)
+                prefs.setQuietEndHour(original.quietEndHour)
+                prefs.setMaxDailyOrdinary(original.maxDailyOrdinary)
+                prefs.setCooldownMinutes(original.cooldownMinutes)
+                prefs.setHapticsEnabled(original.hapticsEnabled)
+                prefs.setReducedMotion(original.reducedMotion)
+                prefs.setSoundEnabled(original.soundEnabled)
             }
         }
     }
