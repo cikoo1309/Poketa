@@ -2,9 +2,11 @@ package com.poketa.app
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -21,6 +23,7 @@ import com.poketa.app.core.model.CategoryKind
 import com.poketa.app.core.model.TransactionType
 import com.poketa.app.core.util.OpResult
 import com.poketa.app.ui.PoketaViewModel
+import com.poketa.app.ui.components.formatDateButton
 import com.poketa.app.ui.screens.TransactionsScreen
 import com.poketa.app.ui.theme.PoketaTheme
 import kotlinx.coroutines.runBlocking
@@ -31,6 +34,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
+import kotlin.math.abs
 
 @RunWith(AndroidJUnit4::class)
 class TransactionsScreenTest {
@@ -145,6 +152,110 @@ class TransactionsScreenTest {
                     .filter { it.description == note || it.description == editedNote }
                     .forEach { db.transactionDao().deleteById(it.id) }
                 db.categoryDao().getById(categoryId)?.let { db.categoryDao().delete(it) }
+            }
+        }
+    }
+
+    @Test
+    fun transactionDatePickerSelectionAndCancel_persistChosenDateAndKeepDateOnCancel() {
+        val app = ApplicationProvider.getApplicationContext<PoketaApplication>()
+        val container = app.container
+        val db = container.database
+        val suffix = System.nanoTime()
+        val note = "ui-date-$suffix"
+        val categoryName = "Uji Tanggal $suffix"
+        val today = LocalDate.now()
+        val chosenDay = if (today.dayOfMonth == 1) 2 else 1
+        val chosenDate = today.withDayOfMonth(chosenDay)
+        val todayLabel = formatDateButton(today)
+        val chosenLabel = formatDateButton(chosenDate)
+        val chosenDayLabel = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)
+            .withLocale(Locale.getDefault())
+            .format(chosenDate)
+        var categoryId = -1L
+        var transactionId: Long? = null
+
+        runBlocking {
+            container.repository.ensureSeeded()
+            val added = container.repository.addCategory(categoryName, CategoryKind.EXPENSE)
+            assertTrue(added is OpResult.Success)
+            categoryId = (added as OpResult.Success).data
+        }
+        try {
+            val vm = PoketaViewModel(app)
+            composeRule.setContent {
+                PoketaTheme {
+                    TransactionsScreen(vm)
+                }
+            }
+            waitForText("Transaksi")
+            composeRule.onNodeWithText("Catat", useUnmergedTree = true).performClick()
+            waitForText("Catat Transaksi")
+            waitForText(todayLabel)
+
+            fun openDatePicker() {
+                composeRule.onNodeWithText("Ubah").performClick()
+                waitForText("Tanggal transaksi")
+                waitForText("Pilih")
+            }
+
+            fun cancelDatePicker() {
+                val pilih = composeRule.onNode(hasText("Pilih") and hasClickAction()).fetchSemanticsNode()
+                val batalMatcher = hasText("Batal") and hasClickAction() and hasAnyAncestor(isDialog())
+                val batalNodes = composeRule.onAllNodes(batalMatcher).fetchSemanticsNodes()
+                val nearest = batalNodes.indices.minBy {
+                    abs(batalNodes[it].boundsInRoot.center.y - pilih.boundsInRoot.center.y)
+                }
+                composeRule.onAllNodes(batalMatcher)[nearest].performClick()
+                waitForTextGone("Pilih")
+            }
+
+            openDatePicker()
+            cancelDatePicker()
+            waitForText(todayLabel)
+
+            openDatePicker()
+            composeRule.onNode(hasText(chosenDayLabel) and hasClickAction()).performClick()
+            composeRule.onNodeWithText("Pilih").performClick()
+            waitForTextGone("Pilih")
+            waitForText(chosenLabel)
+
+            composeRule.onNodeWithText("Nominal").performTextInput("23456")
+            composeRule.onNodeWithText("Pilih kategori").performClick()
+            waitForText(categoryName)
+            composeRule.onNodeWithText(categoryName).performClick()
+            composeRule.onNodeWithText("Catatan (opsional)").performTextInput(note)
+            composeRule.onNodeWithText("Simpan Transaksi").performScrollTo().performClick()
+
+            composeRule.waitUntil(20_000) {
+                runBlocking {
+                    db.transactionDao().getAll().any { it.description == note && it.date == chosenDate }
+                }
+            }
+            waitForTextGone("Catat Transaksi")
+            val saved = runBlocking { db.transactionDao().getAll().single { it.description == note } }
+            transactionId = saved.id
+            assertEquals(chosenDate, saved.date)
+            assertEquals(23_456L, saved.amount)
+            assertEquals(categoryId, saved.categoryId)
+
+            waitForText(note, substring = true)
+            composeRule.onNodeWithText(note, substring = true).performClick()
+            waitForText("Ubah Transaksi")
+            waitForText(chosenLabel)
+            openDatePicker()
+            cancelDatePicker()
+            waitForText(chosenLabel)
+            composeRule.onNodeWithText("Batal").performClick()
+            waitForTextGone("Ubah Transaksi")
+            assertEquals(chosenDate, runBlocking { db.transactionDao().getById(saved.id)?.date })
+        } finally {
+            runBlocking {
+                transactionId?.let { id -> db.transactionDao().deleteById(id) }
+                db.transactionDao().getAll()
+                    .filter { it.description == note }
+                    .forEach { db.transactionDao().deleteById(it.id) }
+                if (categoryId != -1L) db.categoryDao().getById(categoryId)?.let { db.categoryDao().delete(it) }
             }
         }
     }

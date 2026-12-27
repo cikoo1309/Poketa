@@ -12,6 +12,7 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -31,6 +32,7 @@ import com.poketa.app.core.model.GoalStatus
 import com.poketa.app.core.model.TransactionType
 import com.poketa.app.core.util.OpResult
 import com.poketa.app.ui.PoketaViewModel
+import com.poketa.app.ui.components.formatDateButton
 import com.poketa.app.ui.screens.PlanScreen
 import com.poketa.app.ui.theme.PoketaTheme
 import kotlinx.coroutines.runBlocking
@@ -43,6 +45,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 import kotlin.math.abs
 
 @RunWith(AndroidJUnit4::class)
@@ -88,6 +93,19 @@ class PlanScreenTest {
             abs(actions[it].boundsInRoot.center.y - labelNode.boundsInRoot.center.y)
         }
         composeRule.onAllNodesWithText(actionText, useUnmergedTree = true)[index].performClick()
+    }
+
+    private fun fullDateLabel(date: LocalDate): String =
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)
+            .withLocale(Locale.getDefault())
+            .format(date)
+
+    private fun chooseDateInPicker(title: String, chosen: LocalDate) {
+        waitForText(title)
+        waitForText("Pilih")
+        composeRule.onNode(hasText(fullDateLabel(chosen)) and hasClickAction()).performClick()
+        composeRule.onNode(hasText("Pilih") and hasClickAction()).performClick()
+        waitForTextGone("Pilih")
     }
 
     @Test
@@ -612,6 +630,202 @@ class PlanScreenTest {
                     }
                 db.transactionDao().getAll()
                     .filter { it.description == "Kontribusi tabungan: $goalName" }
+                    .forEach { db.transactionDao().deleteById(it.id) }
+            }
+        }
+    }
+
+    @Test
+    fun goalTargetAndContributionDatePickers_persistChosenDates() {
+        val app = ApplicationProvider.getApplicationContext<PoketaApplication>()
+        val container = app.container
+        val db = container.database
+        val suffix = System.nanoTime()
+        val goalName = "000 Target Tanggal $suffix"
+        val contributionNote = "ui-goal-date-$suffix"
+        val today = LocalDate.now()
+        val initialTarget = today.plusMonths(3)
+        val chosenTarget = initialTarget.withDayOfMonth(if (initialTarget.dayOfMonth == 15) 16 else 15)
+        val chosenContribution = today.withDayOfMonth(if (today.dayOfMonth == 1) 2 else 1)
+        var goalId = -1L
+
+        try {
+            val vm = PoketaViewModel(app)
+            composeRule.setContent {
+                PoketaTheme {
+                    PlanScreen(vm = vm, tab = 1, onSelectTab = {})
+                }
+            }
+            composeRule.onNodeWithText("Target", useUnmergedTree = true).performClick()
+            waitForText("Buat Target Tabungan")
+            composeRule.onNodeWithText("Nama target").performTextInput(goalName)
+            composeRule.onNodeWithText("Jumlah target").performTextInput("200000")
+            composeRule.onNode(isToggleable()).performScrollTo().performClick()
+            waitForText(formatDateButton(initialTarget))
+            composeRule.onNodeWithText("Ubah").performScrollTo().performClick()
+            chooseDateInPicker("Tanggal target", chosenTarget)
+            waitForText(formatDateButton(chosenTarget))
+            composeRule.onNodeWithText("Buat Target").performScrollTo().performClick()
+            waitForTextGone("Buat Target Tabungan")
+
+            composeRule.waitUntil(20_000) {
+                runBlocking { db.savingsDao().getGoals().any { it.name == goalName } }
+            }
+            val goal = runBlocking { db.savingsDao().getGoals().single { it.name == goalName } }
+            goalId = goal.id
+            assertEquals(chosenTarget, goal.targetDate)
+            assertEquals(200_000L, goal.targetAmount)
+
+            composeRule.onNode(hasScrollAction()).performScrollToNode(hasText(goalName))
+            waitForText(goalName)
+            waitForText("Target tanggal ${formatDateButton(chosenTarget)}")
+
+            clickTextNearLabel(goalName, "Catat Kontribusi")
+            waitForText("Simpan Kontribusi")
+            waitForText(formatDateButton(today))
+            composeRule.onNodeWithText("Nominal kontribusi").performTextInput("15000")
+            composeRule.onNodeWithText("Ubah").performScrollTo().performClick()
+            chooseDateInPicker("Tanggal kontribusi", chosenContribution)
+            waitForText(formatDateButton(chosenContribution))
+            composeRule.onNodeWithText("Catatan (opsional)").performScrollTo().performTextInput(contributionNote)
+            composeRule.onNodeWithText("Simpan Kontribusi").performScrollTo().performClick()
+            waitForTextGone("Simpan Kontribusi")
+
+            composeRule.waitUntil(20_000) {
+                runBlocking {
+                    db.savingsDao().getContributions(goalId).any { it.note == contributionNote }
+                }
+            }
+            val contribution = runBlocking {
+                db.savingsDao().getContributions(goalId).single { it.note == contributionNote }
+            }
+            assertEquals(chosenContribution, contribution.date)
+            assertEquals(15_000L, contribution.amount)
+            assertNull(contribution.linkedTransactionId)
+
+            composeRule.onNode(hasScrollAction()).performScrollToNode(hasText(goalName))
+            waitForText(goalName)
+            clickTextNearLabel(goalName, "Riwayat kontribusi (1)")
+            waitForText("${formatDateButton(chosenContribution)} · $contributionNote", substring = true)
+        } finally {
+            runBlocking {
+                db.savingsDao().getGoals()
+                    .filter { it.name == goalName || it.id == goalId }
+                    .forEach { goal ->
+                        db.savingsDao().getContributions(goal.id).forEach { contribution ->
+                            contribution.linkedTransactionId?.let { txId ->
+                                db.transactionDao().getById(txId)?.let { db.transactionDao().deleteById(txId) }
+                            }
+                            db.savingsDao().deleteContribution(contribution.id)
+                        }
+                        db.savingsDao().deleteGoal(goal.id)
+                    }
+            }
+        }
+    }
+
+    @Test
+    fun billStartEndAndPaymentDatePickers_persistChosenDates() {
+        val app = ApplicationProvider.getApplicationContext<PoketaApplication>()
+        val container = app.container
+        val db = container.database
+        val suffix = System.nanoTime()
+        val billName = "000 Tagihan Tanggal $suffix"
+        val today = LocalDate.now()
+        val chosenStart = today.withDayOfMonth(if (today.dayOfMonth == 1) 2 else 1)
+        val initialEnd = today.plusMonths(6)
+        val chosenEnd = initialEnd.withDayOfMonth(if (initialEnd.dayOfMonth == 15) 16 else 15)
+        val chosenPayment = today.withDayOfMonth(if (today.dayOfMonth == 1) 2 else 1)
+        var billId = -1L
+
+        try {
+            val vm = PoketaViewModel(app)
+            composeRule.setContent {
+                PoketaTheme {
+                    PlanScreen(vm = vm, tab = 2, onSelectTab = {})
+                }
+            }
+            clickBottomMostText("Tagihan")
+            waitForText("Tambah Tagihan")
+            waitForText(formatDateButton(today))
+            composeRule.onNodeWithText("Ubah").performScrollTo().performClick()
+            chooseDateInPicker("Tanggal mulai", chosenStart)
+            waitForText(formatDateButton(chosenStart))
+            composeRule.onNodeWithText("Nama tagihan").performScrollTo().performTextInput(billName)
+            composeRule.onNodeWithText("Nominal tagihan").performScrollTo().performTextInput("45000")
+            composeRule.onNode(hasText("Bulanan") and hasClickAction()).performScrollTo().performClick()
+            composeRule.onNode(isToggleable()).performScrollTo().performClick()
+            composeRule.onAllNodesWithText("Ubah").onLast().performScrollTo().performClick()
+            chooseDateInPicker("Tanggal berakhir", chosenEnd)
+            waitForText(formatDateButton(chosenEnd))
+            composeRule.onNodeWithText("Simpan Tagihan").performScrollTo().performClick()
+            waitForTextGone("Tambah Tagihan")
+
+            composeRule.waitUntil(20_000) {
+                vm.bills.value.any { it.name == billName }
+            }
+            val created = runBlocking { db.billDao().getBills().single { it.name == billName } }
+            billId = created.id
+            assertEquals(45_000L, created.amount)
+            assertEquals(BillRecurrence.MONTHLY, created.recurrence)
+            assertEquals(chosenStart, created.startDate)
+            assertEquals(chosenEnd, created.endDate)
+            assertTrue(created.isActive)
+
+            val occurrences = runBlocking { db.billDao().getOccurrencesForBill(billId) }
+            val expectedKeys = runBlocking {
+                FinanceCore.occurrencePlan(created, today.minusMonths(2), today.plusMonths(3)).map { it.periodKey }
+            }
+            assertTrue(expectedKeys.isNotEmpty())
+            assertEquals(expectedKeys, occurrences.map { it.periodKey })
+            assertTrue(occurrences.all { !it.dueDate.isBefore(chosenStart) && !it.dueDate.isAfter(chosenEnd) })
+
+            composeRule.onNode(hasScrollAction()).performScrollToNode(hasText(billName))
+            waitForText(billName)
+            clickTextNearLabel(billName, "Lunasi")
+            waitForText("Tandai Tagihan Lunas")
+            waitForText(formatDateButton(today))
+            composeRule.onNodeWithText("Ubah").performClick()
+            chooseDateInPicker("Tanggal pembayaran", chosenPayment)
+            waitForText(formatDateButton(chosenPayment))
+            composeRule.onNodeWithText("Tandai Lunas").performClick()
+            waitForTextGone("Tandai Tagihan Lunas")
+
+            composeRule.waitUntil(20_000) {
+                runBlocking { db.billDao().getOccurrencesForBill(billId).any { it.status == BillStatus.PAID } }
+            }
+            val paid = runBlocking {
+                db.billDao().getOccurrencesForBill(billId).single { it.status == BillStatus.PAID }
+            }
+            val transactionId = paid.transactionId
+            assertNotNull(transactionId)
+            val payment = runBlocking { db.transactionDao().getById(transactionId!!) }
+            assertNotNull(payment)
+            assertEquals(chosenPayment, payment?.date)
+            assertEquals(45_000L, payment?.amount)
+            assertEquals("Pembayaran tagihan $billName", payment?.description)
+            assertEquals(paid.id, payment?.billOccurrenceId)
+        } finally {
+            runBlocking {
+                db.billDao().getBills()
+                    .filter { it.name == billName || it.id == billId }
+                    .forEach { bill ->
+                        db.billDao().getOccurrencesForBill(bill.id)
+                            .filter { it.status == BillStatus.PAID }
+                            .forEach { occurrence ->
+                                occurrence.transactionId?.let { txId ->
+                                    db.transactionDao().getById(txId)?.let { db.transactionDao().deleteById(txId) }
+                                }
+                                db.transactionDao().getByIdempotencyKey("bill-paid:${occurrence.id}")
+                                    ?.let { db.transactionDao().deleteById(it.id) }
+                            }
+                        db.transactionDao().getAll()
+                            .filter { it.description == "Pembayaran tagihan $billName" }
+                            .forEach { db.transactionDao().deleteById(it.id) }
+                        db.billDao().deleteBill(bill.id)
+                    }
+                db.transactionDao().getAll()
+                    .filter { it.description == "Pembayaran tagihan $billName" }
                     .forEach { db.transactionDao().deleteById(it.id) }
             }
         }
