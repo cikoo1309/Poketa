@@ -2,9 +2,12 @@ package com.poketa.app
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -15,13 +18,16 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.poketa.app.core.finance.FinanceCore
 import com.poketa.app.core.model.BillEntity
 import com.poketa.app.core.model.BillOccurrenceEntity
 import com.poketa.app.core.model.BillRecurrence
 import com.poketa.app.core.model.BillStatus
 import com.poketa.app.core.model.CategoryKind
+import com.poketa.app.core.model.GoalStatus
 import com.poketa.app.core.model.TransactionType
 import com.poketa.app.core.util.OpResult
 import com.poketa.app.ui.PoketaViewModel
@@ -44,9 +50,9 @@ class PlanScreenTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    private fun waitForText(text: String, timeoutMillis: Long = 20_000) {
+    private fun waitForText(text: String, substring: Boolean = false, timeoutMillis: Long = 20_000) {
         composeRule.waitUntil(timeoutMillis) {
-            composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
         }
     }
 
@@ -343,6 +349,270 @@ class PlanScreenTest {
                     }
                     db.savingsDao().deleteGoal(goalId)
                 }
+            }
+        }
+    }
+
+    @Test
+    fun billAddEditSkipDeactivateReactivateAndDelete() {
+        val app = ApplicationProvider.getApplicationContext<PoketaApplication>()
+        val container = app.container
+        val db = container.database
+        val suffix = System.nanoTime()
+        val categoryName = "000 Kategori Tagihan $suffix"
+        val billName = "000 Tagihan UI $suffix"
+        val editedBillName = "$billName ubah"
+        val today = LocalDate.now()
+        val dueDay = if (today.dayOfMonth == 15) 16 else 15
+        var categoryId = -1L
+        var billId = -1L
+
+        runBlocking {
+            container.repository.ensureSeeded()
+            val added = container.repository.addCategory(categoryName, CategoryKind.EXPENSE)
+            assertTrue(added is OpResult.Success)
+            categoryId = (added as OpResult.Success).data
+        }
+        try {
+            val vm = PoketaViewModel(app)
+            composeRule.setContent {
+                PoketaTheme {
+                    PlanScreen(vm = vm, tab = 2, onSelectTab = {})
+                }
+            }
+            clickBottomMostText("Tagihan")
+            waitForText("Tambah Tagihan")
+            composeRule.onNodeWithText("Ubah").performScrollTo().performClick()
+            waitForText("Pilih")
+            val pilihNode = composeRule.onAllNodesWithText("Pilih", useUnmergedTree = true).fetchSemanticsNodes().first()
+            val batalMatcher = hasText("Batal") and hasClickAction() and hasAnyAncestor(isDialog())
+            val batalNodes = composeRule.onAllNodes(batalMatcher).fetchSemanticsNodes()
+            val batalIndex = batalNodes.indices.minBy { abs(batalNodes[it].boundsInRoot.center.y - pilihNode.boundsInRoot.center.y) }
+            composeRule.onAllNodes(batalMatcher)[batalIndex].performClick()
+            waitForTextGone("Pilih")
+
+            composeRule.onNodeWithText("Nama tagihan").performScrollTo().performTextInput(billName)
+            composeRule.onNodeWithText("Nominal tagihan").performScrollTo().performTextInput("45000")
+            composeRule.onNodeWithText("Pakai kategori default saat bayar").performScrollTo().performClick()
+            waitForText(categoryName)
+            composeRule.onNodeWithText(categoryName).performClick()
+            composeRule.onNode(hasText("Bulanan") and hasClickAction()).performScrollTo().performClick()
+            composeRule.onNode(hasSetTextAction() and hasText("Tanggal jatuh tempo (1–31)"))
+                .performScrollTo()
+                .performTextReplacement(dueDay.toString())
+            composeRule.onNodeWithText("Simpan Tagihan").performScrollTo().performClick()
+
+            waitForTextGone("Tambah Tagihan")
+            composeRule.waitUntil(20_000) {
+                vm.bills.value.any { it.name == billName }
+            }
+            val created = runBlocking { db.billDao().getBills().single { it.name == billName } }
+            billId = created.id
+            assertEquals(45_000L, created.amount)
+            assertEquals(categoryId, created.categoryId)
+            assertEquals(BillRecurrence.MONTHLY, created.recurrence)
+            assertEquals(dueDay, created.dueDayOfMonth)
+            assertEquals(today, created.startDate)
+            assertTrue(created.isActive)
+
+            val expectedKeys = runBlocking {
+                FinanceCore.occurrencePlan(created, today.minusMonths(2), today.plusMonths(3)).map { it.periodKey }
+            }
+            assertTrue(expectedKeys.isNotEmpty())
+            val initialOccurrences = runBlocking { db.billDao().getOccurrencesForBill(billId) }
+            assertEquals(expectedKeys, initialOccurrences.map { it.periodKey })
+            assertTrue(initialOccurrences.all { it.amount == 45_000L && it.dueDate.dayOfMonth == dueDay && it.status == BillStatus.SCHEDULED })
+            composeRule.onNode(hasScrollAction()).performScrollToNode(hasText(billName))
+            waitForText(billName)
+
+            clickActionNearLabel(billName, "Ubah tagihan")
+            waitForText("Ubah Tagihan")
+            composeRule.onNode(hasSetTextAction() and hasText(billName)).performTextReplacement(editedBillName)
+            composeRule.onNode(hasSetTextAction() and hasText("Nominal tagihan")).performTextReplacement("60000")
+            composeRule.onNodeWithText("Simpan Perubahan").performScrollTo().performClick()
+            waitForTextGone("Ubah Tagihan")
+            composeRule.waitUntil(20_000) {
+                vm.bills.value.any { it.id == billId && it.name == editedBillName && it.amount == 60_000L }
+            }
+            val edited = runBlocking { db.billDao().getBill(billId) }
+            assertEquals(editedBillName, edited?.name)
+            assertEquals(60_000L, edited?.amount)
+            val editedOccurrences = runBlocking { db.billDao().getOccurrencesForBill(billId) }
+            assertEquals(expectedKeys, editedOccurrences.map { it.periodKey })
+            assertTrue(editedOccurrences.all { it.amount == 60_000L && it.status == BillStatus.SCHEDULED })
+
+            composeRule.onNode(hasScrollAction()).performScrollToNode(hasText(editedBillName))
+            clickTextNearLabel(editedBillName, "Lewati")
+            waitForText("Lewati jadwal ini?")
+            composeRule.onNode(hasText("Lewati") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+            composeRule.waitUntil(20_000) {
+                runBlocking {
+                    val occurrences = db.billDao().getOccurrencesForBill(billId)
+                    occurrences.size == expectedKeys.size &&
+                        occurrences.count { it.status == BillStatus.SKIPPED } == 1 &&
+                        occurrences.count { it.status == BillStatus.SCHEDULED } == expectedKeys.size - 1 &&
+                        occurrences.all { it.amount == 60_000L }
+                }
+            }
+            waitForTextGone("Lewati jadwal ini?")
+            val skipped = runBlocking { db.billDao().getOccurrencesForBill(billId).single { it.status == BillStatus.SKIPPED } }
+
+            clickTextNearLabel(editedBillName, "Hentikan tagihan")
+            composeRule.waitUntil(20_000) {
+                runBlocking {
+                    val bill = db.billDao().getBill(billId)
+                    val occurrences = db.billDao().getOccurrencesForBill(billId)
+                    bill?.isActive == false &&
+                        occurrences.size == expectedKeys.size &&
+                        occurrences.single { it.id == skipped.id }.status == BillStatus.SKIPPED &&
+                        occurrences.filter { it.id != skipped.id }.all { it.status == BillStatus.CANCELLED }
+                }
+            }
+            composeRule.waitUntil(20_000) {
+                vm.bills.value.any { it.id == billId && !it.isActive }
+            }
+            composeRule.onNode(hasScrollAction()).performScrollToNode(hasText(editedBillName))
+            waitForText("Aktifkan kembali")
+
+            clickTextNearLabel(editedBillName, "Aktifkan kembali")
+            composeRule.waitUntil(20_000) {
+                runBlocking {
+                    val bill = db.billDao().getBill(billId)
+                    val occurrences = db.billDao().getOccurrencesForBill(billId)
+                    bill?.isActive == true &&
+                        occurrences.size == expectedKeys.size &&
+                        occurrences.single { it.id == skipped.id }.status == BillStatus.SKIPPED &&
+                        occurrences.filter { it.id != skipped.id }.all { it.status == BillStatus.SCHEDULED && it.amount == 60_000L }
+                }
+            }
+            composeRule.waitUntil(20_000) {
+                vm.bills.value.any { it.id == billId && it.isActive }
+            }
+            composeRule.onNode(hasScrollAction()).performScrollToNode(hasText(editedBillName))
+
+            clickActionNearLabel(editedBillName, "Hapus tagihan")
+            waitForText("Hapus tagihan?")
+            composeRule.onNode(hasText("Hapus") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+            composeRule.waitUntil(20_000) {
+                runBlocking { db.billDao().getBill(created.id) == null }
+            }
+            billId = -1L
+            assertTrue(runBlocking { db.billDao().getOccurrencesForBill(created.id).isEmpty() })
+            composeRule.waitUntil(20_000) {
+                vm.bills.value.none { it.id == created.id }
+            }
+        } finally {
+            runBlocking {
+                db.billDao().getBills()
+                    .filter { it.name == billName || it.name == editedBillName || it.id == billId }
+                    .forEach { db.billDao().deleteBill(it.id) }
+                db.categoryDao().getById(categoryId)?.let { db.categoryDao().delete(it) }
+            }
+        }
+    }
+
+    @Test
+    fun goalContributionHistoryExpandAndDeleteWithLinkedExpense() {
+        val app = ApplicationProvider.getApplicationContext<PoketaApplication>()
+        val container = app.container
+        val db = container.database
+        val suffix = System.nanoTime()
+        val goalName = "000 Target Riwayat $suffix"
+        val note = "ui-history-$suffix"
+        val today = LocalDate.now()
+        var goalId = -1L
+
+        try {
+            runBlocking {
+                container.repository.ensureSeeded()
+                val saved = container.repository.saveGoal(
+                    goalId = null,
+                    name = goalName,
+                    targetAmount = 50_000L,
+                    targetDate = null
+                )
+                assertTrue(saved is OpResult.Success)
+                goalId = (saved as OpResult.Success).data
+                val added = container.repository.addContribution(
+                    goalId = goalId,
+                    amount = 50_000L,
+                    date = today,
+                    note = note,
+                    linkToExpense = true,
+                    idempotencyKey = "ui-history-$suffix"
+                )
+                assertTrue(added is OpResult.Success)
+            }
+            val completedGoal = runBlocking { db.savingsDao().getGoal(goalId) }
+            assertEquals(GoalStatus.COMPLETED, completedGoal?.status)
+            val seededContribution = runBlocking { db.savingsDao().getContributions(goalId).single() }
+            val contributionId = seededContribution.id
+            val linkedTransactionId = seededContribution.linkedTransactionId
+            assertNotNull(linkedTransactionId)
+
+            val vm = PoketaViewModel(app)
+            composeRule.setContent {
+                PoketaTheme {
+                    PlanScreen(vm = vm, tab = 1, onSelectTab = {})
+                }
+            }
+            waitForText("Target tercapai")
+            composeRule.onNode(hasScrollAction()).performScrollToNode(hasText(goalName))
+            waitForText(goalName)
+            waitForText("Target ini sudah tercapai. Terima kasih sudah konsisten!")
+            waitForText("Tercapai")
+
+            clickTextNearLabel(goalName, "Riwayat kontribusi (1)")
+            waitForText("Sembunyikan riwayat kontribusi")
+            waitForText(note, substring = true)
+            waitForText("tercatat sebagai pengeluaran", substring = true)
+
+            clickActionNearLabel(goalName, "Hapus kontribusi")
+            waitForText("Hapus kontribusi?")
+            waitForText("Transaksi pengeluaran yang tertaut juga ikut dihapus.", substring = true)
+            composeRule.onNode(hasText("Batal") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+            waitForTextGone("Hapus kontribusi?")
+            assertNotNull(runBlocking { db.savingsDao().getContribution(contributionId) })
+            assertNotNull(runBlocking { db.transactionDao().getById(linkedTransactionId!!) })
+            assertEquals(GoalStatus.COMPLETED, runBlocking { db.savingsDao().getGoal(goalId) }?.status)
+
+            clickActionNearLabel(goalName, "Hapus kontribusi")
+            waitForText("Hapus kontribusi?")
+            composeRule.onNode(hasText("Hapus") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+            waitForTextGone("Hapus kontribusi?")
+            composeRule.waitUntil(20_000) {
+                runBlocking {
+                    db.savingsDao().getContributions(goalId).isEmpty() &&
+                        db.savingsDao().getGoal(goalId)?.status == GoalStatus.ACTIVE
+                }
+            }
+            assertNull(runBlocking { db.transactionDao().getById(linkedTransactionId!!) })
+            val reopened = runBlocking { db.savingsDao().getGoal(goalId) }
+            assertEquals(GoalStatus.ACTIVE, reopened?.status)
+            assertNull(reopened?.completedAt)
+            composeRule.waitUntil(20_000) {
+                vm.goals.value.any { it.id == goalId && it.status == GoalStatus.ACTIVE } &&
+                    vm.contributions.value.none { it.goalId == goalId }
+            }
+            composeRule.onNode(hasScrollAction()).performScrollToNode(hasText(goalName))
+            waitForText("Belum ada kontribusi untuk target ini.")
+            waitForText("Catat Kontribusi")
+        } finally {
+            runBlocking {
+                db.savingsDao().getGoals()
+                    .filter { it.name == goalName || it.id == goalId }
+                    .forEach { goal ->
+                        db.savingsDao().getContributions(goal.id).forEach { contribution ->
+                            contribution.linkedTransactionId?.let { txId ->
+                                db.transactionDao().getById(txId)?.let { db.transactionDao().deleteById(txId) }
+                            }
+                            db.savingsDao().deleteContribution(contribution.id)
+                        }
+                        db.savingsDao().deleteGoal(goal.id)
+                    }
+                db.transactionDao().getAll()
+                    .filter { it.description == "Kontribusi tabungan: $goalName" }
+                    .forEach { db.transactionDao().deleteById(it.id) }
             }
         }
     }
