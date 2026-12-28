@@ -1,5 +1,8 @@
 package com.poketa.app
 
+import android.icu.text.DateFormat
+import android.icu.text.DisplayContext
+import android.icu.util.TimeZone
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
@@ -18,6 +21,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.poketa.app.core.model.CategoryKind
 import com.poketa.app.core.model.TransactionType
@@ -34,8 +38,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
+import java.time.ZoneOffset
+import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 
@@ -54,6 +58,13 @@ class TransactionsScreenTest {
         composeRule.waitUntil(timeoutMillis) {
             composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()
         }
+    }
+
+    private fun pickerDateDescription(date: LocalDate): String {
+        val formatter = DateFormat.getInstanceForSkeleton("yMMMMEEEEd", Locale.getDefault())
+        formatter.setContext(DisplayContext.CAPITALIZATION_FOR_STANDALONE)
+        formatter.timeZone = TimeZone.GMT_ZONE
+        return formatter.format(Date(date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()))
     }
 
     @Test
@@ -87,10 +98,12 @@ class TransactionsScreenTest {
             waitForText("Catat Transaksi")
 
             composeRule.onNodeWithText("Nominal").performTextInput("12345")
+            Espresso.closeSoftKeyboard()
             composeRule.onNodeWithText("Pilih kategori").performClick()
             waitForText(categoryName)
             composeRule.onNodeWithText(categoryName).performClick()
             composeRule.onNodeWithText("Catatan (opsional)").performTextInput(note)
+            Espresso.closeSoftKeyboard()
             composeRule.onNodeWithText("Simpan Transaksi").performScrollTo().performTouchInput {
                 click()
                 click()
@@ -115,6 +128,7 @@ class TransactionsScreenTest {
             composeRule.onNodeWithText("Nominal").performTextInput("54321")
             composeRule.onNodeWithText(note).performTextClearance()
             composeRule.onNodeWithText("Catatan (opsional)").performTextInput(editedNote)
+            Espresso.closeSoftKeyboard()
             composeRule.onNodeWithText("Simpan Perubahan").performScrollTo().performClick()
 
             composeRule.waitUntil(20_000) {
@@ -169,9 +183,7 @@ class TransactionsScreenTest {
         val chosenDate = today.withDayOfMonth(chosenDay)
         val todayLabel = formatDateButton(today)
         val chosenLabel = formatDateButton(chosenDate)
-        val chosenDayLabel = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)
-            .withLocale(Locale.getDefault())
-            .format(chosenDate)
+        val chosenDayLabel = pickerDateDescription(chosenDate)
         var categoryId = -1L
         var transactionId: Long? = null
 
@@ -221,10 +233,12 @@ class TransactionsScreenTest {
             waitForText(chosenLabel)
 
             composeRule.onNodeWithText("Nominal").performTextInput("23456")
+            Espresso.closeSoftKeyboard()
             composeRule.onNodeWithText("Pilih kategori").performClick()
             waitForText(categoryName)
             composeRule.onNodeWithText(categoryName).performClick()
             composeRule.onNodeWithText("Catatan (opsional)").performTextInput(note)
+            Espresso.closeSoftKeyboard()
             composeRule.onNodeWithText("Simpan Transaksi").performScrollTo().performClick()
 
             composeRule.waitUntil(20_000) {
@@ -330,6 +344,7 @@ class TransactionsScreenTest {
             }
 
             composeRule.onNode(hasSetTextAction()).performTextInput(suffix.toString())
+            Espresso.closeSoftKeyboard()
             waitForText(alpha, substring = true)
             waitForText(beta, substring = true)
             waitForText(gamma, substring = true)
@@ -368,6 +383,7 @@ class TransactionsScreenTest {
 
             composeRule.onNode(hasSetTextAction()).performTextClearance()
             composeRule.onNode(hasSetTextAction()).performTextInput(expenseCategoryName)
+            Espresso.closeSoftKeyboard()
             waitForText(alpha, substring = true)
             waitForText(gamma, substring = true)
             assertTrue(composeRule.onAllNodesWithText(beta, substring = true).fetchSemanticsNodes().isEmpty())

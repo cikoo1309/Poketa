@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.poketa.app.core.model.ApprovalStatus
 import com.poketa.app.core.model.MemoryEventEntity
@@ -209,6 +210,7 @@ class MemoryScreenTest {
             waitForText("Sunting usulan memori")
             composeRule.onNode(hasSetTextAction()).performTextClearance()
             composeRule.onNode(hasSetTextAction()).performTextInput(editedContent)
+            Espresso.closeSoftKeyboard()
             composeRule.onNodeWithText("Setujui & simpan").performClick()
             composeRule.waitUntil(20_000) {
                 runBlocking { dao.getProposal(editId)?.state == ProposalState.APPROVED }
@@ -353,6 +355,7 @@ class MemoryScreenTest {
             waitForText("Sunting memori")
             composeRule.onNode(hasSetTextAction()).performTextClearance()
             composeRule.onNode(hasSetTextAction()).performTextInput(editedContent)
+            Espresso.closeSoftKeyboard()
             composeRule.onNodeWithText("Simpan").performClick()
             composeRule.waitUntil(20_000) {
                 runBlocking { dao.getItem(firstId)?.content == editedContent }

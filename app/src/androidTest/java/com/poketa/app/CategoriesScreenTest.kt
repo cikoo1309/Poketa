@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.poketa.app.core.model.CategoryKind
 import com.poketa.app.ui.PoketaViewModel
@@ -100,6 +101,7 @@ class CategoriesScreenTest {
             clickBottomMostText("Kategori")
             waitForText("Tambah Kategori Pengeluaran")
             composeRule.onNodeWithText("Nama kategori").performTextInput(expenseName)
+            Espresso.closeSoftKeyboard()
             composeRule.onNodeWithText("Simpan Kategori").performClick()
             composeRule.waitUntil(20_000) {
                 runBlocking {
@@ -126,6 +128,7 @@ class CategoriesScreenTest {
             clickBottomMostText("Kategori")
             waitForText("Tambah Kategori Pemasukan")
             composeRule.onNodeWithText("Nama kategori").performTextInput(incomeName)
+            Espresso.closeSoftKeyboard()
             composeRule.onNodeWithText("Simpan Kategori").performClick()
             composeRule.waitUntil(20_000) {
                 runBlocking {

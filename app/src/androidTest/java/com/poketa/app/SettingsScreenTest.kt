@@ -30,6 +30,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.poketa.app.core.finance.FinanceCore
 import com.poketa.app.core.model.AccountEntity
@@ -385,6 +386,7 @@ class SettingsScreenTest {
             composeRule.onNodeWithText("Ubah").performClick()
             waitForText("Ubah Saldo Awal")
             composeRule.onNode(hasSetTextAction()).performTextReplacement(attemptedOpening.toString())
+            Espresso.closeSoftKeyboard()
             composeRule.onNodeWithText("Batal").performClick()
             waitForTextGone("Ubah Saldo Awal")
             composeRule.waitForIdle()
@@ -401,6 +403,7 @@ class SettingsScreenTest {
             composeRule.onNodeWithText("Ubah").performClick()
             waitForText("Ubah Saldo Awal")
             composeRule.onNode(hasSetTextAction()).performTextReplacement(savedOpening.toString())
+            Espresso.closeSoftKeyboard()
             composeRule.onNodeWithText("Simpan Saldo Awal").performClick()
             composeRule.waitUntil(20_000) {
                 runBlocking { db.accountDao().get()?.openingBalance == savedOpening }

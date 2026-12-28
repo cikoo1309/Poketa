@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.gson.JsonParser
 import com.poketa.app.ui.PoketaViewModel
@@ -118,6 +119,7 @@ class BackupScreenTest {
 
             composeRule.onNodeWithText("Frasa sandi").performTextInput("rahasia123")
             composeRule.onNodeWithText("Ulangi frasa sandi").performTextInput("beda12345")
+            Espresso.closeSoftKeyboard()
             composeRule.onNodeWithText("Lanjutkan ke pemilih berkas").performClick()
             composeRule.waitUntil(10_000) {
                 composeRule.onAllNodesWithText("Ulangan frasa sandi tidak sama")
@@ -126,6 +128,7 @@ class BackupScreenTest {
 
             composeRule.onNodeWithText("Ulangi frasa sandi").performTextClearance()
             composeRule.onNodeWithText("Ulangi frasa sandi").performTextInput("rahasia123")
+            Espresso.closeSoftKeyboard()
             composeRule.onNodeWithText("Lanjutkan ke pemilih berkas").performClick()
             composeRule.waitUntil(20_000) {
                 exportFile.length() > 100

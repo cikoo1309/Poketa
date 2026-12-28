@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.poketa.app.core.model.MemoryPreferenceEntity
 import com.poketa.app.core.model.MemoryType
@@ -92,6 +93,7 @@ class AssistantScreenTest {
             )
 
             composeRule.onNode(hasSetTextAction()).performTextInput(question)
+            Espresso.closeSoftKeyboard()
             composeRule.onNodeWithContentDescription("Kirim").performClick()
             waitForText("1 usulan memori menunggu persetujuanmu di Pusat Memori.")
             composeRule.waitUntil(20_000) {

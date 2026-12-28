@@ -1,5 +1,8 @@
 package com.poketa.app
 
+import android.icu.text.DateFormat
+import android.icu.text.DisplayContext
+import android.icu.util.TimeZone
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.hasAnyAncestor
@@ -21,6 +24,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.poketa.app.core.finance.FinanceCore
 import com.poketa.app.core.model.BillEntity
@@ -45,8 +49,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
+import java.time.ZoneOffset
+import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 
@@ -95,15 +99,17 @@ class PlanScreenTest {
         composeRule.onAllNodesWithText(actionText, useUnmergedTree = true)[index].performClick()
     }
 
-    private fun fullDateLabel(date: LocalDate): String =
-        DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)
-            .withLocale(Locale.getDefault())
-            .format(date)
+    private fun pickerDateDescription(date: LocalDate): String {
+        val formatter = DateFormat.getInstanceForSkeleton("yMMMMEEEEd", Locale.getDefault())
+        formatter.setContext(DisplayContext.CAPITALIZATION_FOR_STANDALONE)
+        formatter.timeZone = TimeZone.GMT_ZONE
+        return formatter.format(Date(date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()))
+    }
 
     private fun chooseDateInPicker(title: String, chosen: LocalDate) {
         waitForText(title)
         waitForText("Pilih")
-        composeRule.onNode(hasText(fullDateLabel(chosen)) and hasClickAction()).performClick()
+        composeRule.onNode(hasText(pickerDateDescription(chosen)) and hasClickAction()).performClick()
         composeRule.onNode(hasText("Pilih") and hasClickAction()).performClick()
         waitForTextGone("Pilih")
     }
@@ -218,6 +224,7 @@ class PlanScreenTest {
             waitForText(categoryName)
             composeRule.onNodeWithText(categoryName).performClick()
             composeRule.onNodeWithText("Batas anggaran").performTextInput("50000")
+            Espresso.closeSoftKeyboard()
             composeRule.onNodeWithText("Simpan Anggaran").performClick()
 
             composeRule.waitUntil(20_000) {
@@ -236,6 +243,7 @@ class PlanScreenTest {
             waitForText("Ubah Anggaran")
             composeRule.onNodeWithText("50000").performTextClearance()
             composeRule.onNodeWithText("Batas anggaran").performTextInput("75000")
+            Espresso.closeSoftKeyboard()
             composeRule.onNodeWithText("Simpan Perubahan").performClick()
             composeRule.waitUntil(20_000) {
                 runBlocking { db.budgetDao().getById(budgetId)?.limitAmount == 75_000L }
@@ -283,6 +291,7 @@ class PlanScreenTest {
             waitForText("Buat Target Tabungan")
             composeRule.onNodeWithText("Nama target").performTextInput(goalName)
             composeRule.onNodeWithText("Jumlah target").performTextInput("100000")
+            Espresso.closeSoftKeyboard()
             composeRule.onNodeWithText("Buat Target").performClick()
             composeRule.waitUntil(20_000) {
                 runBlocking { db.savingsDao().getGoals().any { it.name == goalName } }
@@ -298,6 +307,7 @@ class PlanScreenTest {
             composeRule.onNodeWithText("Nama target").performTextInput(editedGoalName)
             composeRule.onNodeWithText("100000").performTextClearance()
             composeRule.onNodeWithText("Jumlah target").performTextInput("150000")
+            Espresso.closeSoftKeyboard()
             composeRule.onNodeWithText("Simpan Perubahan").performScrollTo().performClick()
             composeRule.waitUntil(20_000) {
                 runBlocking { db.savingsDao().getGoal(goalId)?.targetAmount == 150_000L }
@@ -313,6 +323,7 @@ class PlanScreenTest {
             waitForText("Simpan Kontribusi")
             composeRule.onNodeWithText("Nominal kontribusi").performTextInput("25000")
             composeRule.onNodeWithText("Catatan (opsional)").performTextInput(note)
+            Espresso.closeSoftKeyboard()
             composeRule.onNode(isToggleable()).performScrollTo().performClick()
             composeRule.onNodeWithText("Simpan Kontribusi").performScrollTo().performClick()
             composeRule.waitUntil(20_000) {
@@ -411,6 +422,7 @@ class PlanScreenTest {
 
             composeRule.onNodeWithText("Nama tagihan").performScrollTo().performTextInput(billName)
             composeRule.onNodeWithText("Nominal tagihan").performScrollTo().performTextInput("45000")
+            Espresso.closeSoftKeyboard()
             composeRule.onNodeWithText("Pakai kategori default saat bayar").performScrollTo().performClick()
             waitForText(categoryName)
             composeRule.onNodeWithText(categoryName).performClick()
@@ -418,6 +430,7 @@ class PlanScreenTest {
             composeRule.onNode(hasSetTextAction() and hasText("Tanggal jatuh tempo (1–31)"))
                 .performScrollTo()
                 .performTextReplacement(dueDay.toString())
+            Espresso.closeSoftKeyboard()
             composeRule.onNodeWithText("Simpan Tagihan").performScrollTo().performClick()
 
             waitForTextGone("Tambah Tagihan")
@@ -447,6 +460,7 @@ class PlanScreenTest {
             waitForText("Ubah Tagihan")
             composeRule.onNode(hasSetTextAction() and hasText(billName)).performTextReplacement(editedBillName)
             composeRule.onNode(hasSetTextAction() and hasText("Nominal tagihan")).performTextReplacement("60000")
+            Espresso.closeSoftKeyboard()
             composeRule.onNodeWithText("Simpan Perubahan").performScrollTo().performClick()
             waitForTextGone("Ubah Tagihan")
             composeRule.waitUntil(20_000) {
@@ -660,6 +674,7 @@ class PlanScreenTest {
             waitForText("Buat Target Tabungan")
             composeRule.onNodeWithText("Nama target").performTextInput(goalName)
             composeRule.onNodeWithText("Jumlah target").performTextInput("200000")
+            Espresso.closeSoftKeyboard()
             composeRule.onNode(isToggleable()).performScrollTo().performClick()
             waitForText(formatDateButton(initialTarget))
             composeRule.onNodeWithText("Ubah").performScrollTo().performClick()
@@ -684,10 +699,12 @@ class PlanScreenTest {
             waitForText("Simpan Kontribusi")
             waitForText(formatDateButton(today))
             composeRule.onNodeWithText("Nominal kontribusi").performTextInput("15000")
+            Espresso.closeSoftKeyboard()
             composeRule.onNodeWithText("Ubah").performScrollTo().performClick()
             chooseDateInPicker("Tanggal kontribusi", chosenContribution)
             waitForText(formatDateButton(chosenContribution))
             composeRule.onNodeWithText("Catatan (opsional)").performScrollTo().performTextInput(contributionNote)
+            Espresso.closeSoftKeyboard()
             composeRule.onNodeWithText("Simpan Kontribusi").performScrollTo().performClick()
             waitForTextGone("Simpan Kontribusi")
 
@@ -753,6 +770,7 @@ class PlanScreenTest {
             waitForText(formatDateButton(chosenStart))
             composeRule.onNodeWithText("Nama tagihan").performScrollTo().performTextInput(billName)
             composeRule.onNodeWithText("Nominal tagihan").performScrollTo().performTextInput("45000")
+            Espresso.closeSoftKeyboard()
             composeRule.onNode(hasText("Bulanan") and hasClickAction()).performScrollTo().performClick()
             composeRule.onNode(isToggleable()).performScrollTo().performClick()
             composeRule.onAllNodesWithText("Ubah").onLast().performScrollTo().performClick()

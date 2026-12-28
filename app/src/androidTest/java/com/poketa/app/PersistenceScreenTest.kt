@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.poketa.app.core.model.CategoryKind
 import com.poketa.app.core.model.TransactionType
@@ -104,6 +105,7 @@ class PersistenceScreenTest {
                 composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNode(hasSetTextAction()).performTextInput(suffix.toString())
+            Espresso.closeSoftKeyboard()
             waitForText(note, substring = true)
         } finally {
             runBlocking {
