@@ -15,6 +15,20 @@ data class ModelSpec(
 )
 
 object ModelCatalog {
+    val QWEN_06_INT4_4GB = ModelSpec(
+        id = "qwen3-0.6b-int4-4gb",
+        displayName = "Qwen3 0.6B INT4 4 GB",
+        fileName = "qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm",
+        url = "https://huggingface.co/litert-community/Qwen3-0.6B-int4/resolve/main/qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm",
+        sizeBytes = 347_251_840L,
+        sha256 = "2df6821ec12702dafd33915e7a1a1adc7c4b053f3672fd9555dfaf3a114c4139",
+        contextTokens = 1280,
+        minRamGb = 4,
+        recommendedFor = "Disarankan untuk perangkat 4 GB RAM",
+        description = "Kuantisasi INT4 tanpa mode berpikir dengan konteks 1280 token. Ukuran unduhan sekitar 331 MB dan lebih hemat memori untuk perangkat 4 GB RAM.",
+        disableThinking = true
+    )
+
     val QWEN_06_4BIT = ModelSpec(
         id = "qwen3-0.6b-w4a32",
         displayName = "Qwen3 0.6B Hemat RAM",
@@ -57,7 +71,7 @@ object ModelCatalog {
         disableThinking = false
     )
 
-    val ALL: List<ModelSpec> = listOf(QWEN_06_4BIT, QWEN_06_INT8, GEMMA_4_E2B)
+    val ALL: List<ModelSpec> = listOf(QWEN_06_INT4_4GB, QWEN_06_4BIT, QWEN_06_INT8, GEMMA_4_E2B)
 
     fun byId(id: String): ModelSpec? = ALL.firstOrNull { it.id == id }
 }

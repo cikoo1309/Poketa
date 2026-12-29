@@ -65,10 +65,17 @@ class ModelManagerSelectionTest {
 
     @Test
     fun activeSpec_explicitModelRequiresExactSizeAndLocalNeverSelects() {
+        assertEquals(0L, manager.fileFor(ModelCatalog.QWEN_06_INT4_4GB).length())
         assertEquals(0L, manager.fileFor(ModelCatalog.QWEN_06_INT8).length())
         assertNull(manager.activeSpec("local"))
-        assertNull(manager.activeSpec(ModelCatalog.QWEN_06_INT8.id))
+        assertNull(manager.activeSpec(ModelCatalog.QWEN_06_INT4_4GB.id))
         assertNull(manager.activeSpec("missing"))
+
+        markInstalled(ModelCatalog.QWEN_06_INT4_4GB)
+
+        assertNull(manager.activeSpec("local"))
+        assertNull(manager.activeSpec(ModelCatalog.QWEN_06_INT8.id))
+        assertEquals(ModelCatalog.QWEN_06_INT4_4GB, manager.activeSpec(ModelCatalog.QWEN_06_INT4_4GB.id))
 
         markInstalled(ModelCatalog.QWEN_06_INT8)
 
@@ -97,5 +104,18 @@ class ModelManagerSelectionTest {
 
         setTotalRamGb(8.0)
         assertEquals(ModelCatalog.QWEN_06_4BIT, manager.activeSpec("auto"))
+
+        markInstalled(ModelCatalog.QWEN_06_INT4_4GB)
+        setTotalRamGb(3.4)
+        assertNull(manager.activeSpec("auto"))
+
+        setTotalRamGb(3.5)
+        assertEquals(ModelCatalog.QWEN_06_INT4_4GB, manager.activeSpec("auto"))
+
+        setTotalRamGb(5.4)
+        assertEquals(ModelCatalog.QWEN_06_INT4_4GB, manager.activeSpec("auto"))
+
+        setTotalRamGb(8.0)
+        assertEquals(ModelCatalog.QWEN_06_INT4_4GB, manager.activeSpec("auto"))
     }
 }

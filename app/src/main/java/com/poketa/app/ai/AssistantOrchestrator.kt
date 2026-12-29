@@ -150,7 +150,12 @@ object PromptBuilder {
 
     internal fun sanitizeInline(text: String): String = text.replace(whitespace, " ").trim()
 
-    fun systemPrompt(snapshot: FinanceSnapshot, memoryLines: List<String>, compact: Boolean = false): String = buildString {
+    fun systemPrompt(
+        snapshot: FinanceSnapshot,
+        memoryLines: List<String>,
+        compact: Boolean = false,
+        shortContext: Boolean = false
+    ): String = buildString {
         appendLine("Kamu adalah Poketa, asisten keuangan pribadi yang berjalan sepenuhnya di perangkat pengguna.")
         appendLine("Aturan wajib yang harus selalu dipatuhi:")
         appendLine("1. Jawab HANYA berdasarkan DATA KEUANGAN dan KONTEKS MEMORI di bawah. Jangan pernah mengarang angka, transaksi, atau fakta.")
@@ -163,7 +168,7 @@ object PromptBuilder {
         appendLine("8. Jangan menampilkan proses berpikirmu. Langsung berikan jawaban akhir.")
         appendLine()
         appendLine("DATA KEUANGAN (dihitung oleh Finance Core, sumber kebenaran angka):")
-        append(snapshot.toPromptText(compact))
+        append(snapshot.toPromptText(compact, shortContext))
         appendLine()
         appendLine("KONTEKS MEMORI:")
         if (memoryLines.isEmpty()) {
@@ -228,14 +233,25 @@ class AssistantOrchestrator(
 
         val file = modelManager.fileFor(spec)
         val memoryLines = memoryEngine.buildContext(PromptBudget.MAX_MEMORY_LINES).map { "- [${it.type}] ${it.content}" }
+        val inputBudget = PromptBudget.inputBudgetTokens(spec.contextTokens)
         var compact = false
+        var shortContext = false
         var basePrompt = PromptBuilder.systemPrompt(snapshot, emptyList())
-        if (PromptBudget.estimateTokens(basePrompt) + PromptBudget.estimateTokens(clean) + 8 > PromptBudget.INPUT_BUDGET_TOKENS) {
+        if (overInputBudget(basePrompt, clean, inputBudget)) {
             compact = true
             basePrompt = PromptBuilder.systemPrompt(snapshot, emptyList(), compact = true)
+            if (overInputBudget(basePrompt, clean, inputBudget)) {
+                shortContext = true
+                basePrompt = PromptBuilder.systemPrompt(snapshot, emptyList(), compact = true, shortContext = true)
+            }
         }
-        val fitted = PromptBudget.fit(basePrompt, memoryLines, history, clean)
-        val systemPrompt = PromptBuilder.systemPrompt(snapshot, fitted.memoryLines, compact = compact)
+        val fitted = PromptBudget.fit(basePrompt, memoryLines, history, clean, inputBudget)
+        val systemPrompt = PromptBuilder.systemPrompt(
+            snapshot,
+            fitted.memoryLines,
+            compact = compact,
+            shortContext = shortContext
+        )
         val raw = try {
             liteRtEngine.generate(spec, file, systemPrompt, fitted.history, clean)
         } catch (e: CancellationException) {
@@ -273,6 +289,9 @@ class AssistantOrchestrator(
             proposalsCreated = proposalsCreated
         )
     }
+
+    private fun overInputBudget(systemPrompt: String, question: String, budgetTokens: Int): Boolean =
+        PromptBudget.estimateTokens(systemPrompt) + PromptBudget.estimateTokens(question) + 8 > budgetTokens
 
     private fun cleanModelOutput(raw: String): String {
         val withoutThinking = raw.replace(Regex("(?is)<think>.*?</think>"), "").trim()

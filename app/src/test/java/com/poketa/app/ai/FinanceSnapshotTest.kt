@@ -214,5 +214,21 @@ class FinanceSnapshotTest {
         assertTrue(fitted.truncated)
         assertTrue(fitted.memoryLines.size <= PromptBudget.MAX_MEMORY_LINES)
         assertTrue(fitted.history.size <= PromptBudget.MAX_HISTORY_TURNS)
+
+        val lowBudget = PromptBudget.inputBudgetTokens(ModelCatalog.QWEN_06_INT4_4GB.contextTokens)
+        val compactTokens = PromptBudget.estimateTokens(compactBase) + PromptBudget.estimateTokens(question) + 8
+        val shortBase = PromptBuilder.systemPrompt(snapshot, emptyList(), compact = true, shortContext = true)
+        val shortTokens = PromptBudget.estimateTokens(shortBase) + PromptBudget.estimateTokens(question) + 8
+        assertTrue(compactTokens > lowBudget)
+        assertTrue(shortTokens <= lowBudget)
+
+        val fittedLow = PromptBudget.fit(shortBase, memoryLines, history, question, lowBudget)
+        val lowFittedTokens = shortTokens +
+            fittedLow.memoryLines.sumOf { PromptBudget.estimateTokens(it) + 1 } +
+            fittedLow.history.sumOf { PromptBudget.estimateTokens(it.content) + 1 }
+        assertTrue(lowFittedTokens <= lowBudget)
+        assertTrue(fittedLow.memoryLines.isNotEmpty())
+        assertTrue(fittedLow.truncated)
+        assertTrue(shortBase.contains("Saldo aktual: Rp 1.500.000"))
     }
 }

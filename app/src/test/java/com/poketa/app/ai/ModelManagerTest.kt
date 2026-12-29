@@ -601,7 +601,7 @@ class ModelManagerTest {
         assertTrue(exactSize.installed)
         assertEquals(4L, exactSize.sizeOnDisk)
 
-        assertEquals(3, manager.allStatuses().size)
+        assertEquals(4, manager.allStatuses().size)
         assertTrue(manager.allStatuses().none { it.installed })
         assertTrue(manager.installedSpecs().isEmpty())
         assertNull(manager.activeSpec("local"))

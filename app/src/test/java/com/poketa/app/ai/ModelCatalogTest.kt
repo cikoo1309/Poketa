@@ -12,11 +12,11 @@ class ModelCatalogTest {
     private val sha256Pattern = Regex("^[0-9a-f]{64}$")
 
     @Test
-    fun catalog_containsThreeUniqueModels() {
-        assertEquals(3, ModelCatalog.ALL.size)
-        assertEquals(3, ModelCatalog.ALL.map { it.id }.distinct().size)
-        assertEquals(3, ModelCatalog.ALL.map { it.fileName }.distinct().size)
-        assertEquals(3, ModelCatalog.ALL.map { it.sha256 }.distinct().size)
+    fun catalog_containsFourUniqueModels() {
+        assertEquals(4, ModelCatalog.ALL.size)
+        assertEquals(4, ModelCatalog.ALL.map { it.id }.distinct().size)
+        assertEquals(4, ModelCatalog.ALL.map { it.fileName }.distinct().size)
+        assertEquals(4, ModelCatalog.ALL.map { it.sha256 }.distinct().size)
     }
 
     @Test
@@ -30,7 +30,7 @@ class ModelCatalogTest {
             assertTrue(spec.sizeBytes > 0L)
             assertTrue(spec.sha256.matches(sha256Pattern))
             assertTrue(spec.contextTokens > 0)
-            assertTrue(spec.minRamGb >= 6)
+            assertTrue(spec.minRamGb >= 4)
             assertTrue(spec.recommendedFor.isNotBlank())
             assertTrue(spec.description.isNotBlank())
         }
@@ -38,6 +38,15 @@ class ModelCatalogTest {
 
     @Test
     fun catalog_matchesVerifiedUpstreamMetadata() {
+        val qwenInt4LowRam = ModelCatalog.QWEN_06_INT4_4GB
+        assertEquals("qwen3-0.6b-int4-4gb", qwenInt4LowRam.id)
+        assertEquals("qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm", qwenInt4LowRam.fileName)
+        assertEquals(347_251_840L, qwenInt4LowRam.sizeBytes)
+        assertEquals("2df6821ec12702dafd33915e7a1a1adc7c4b053f3672fd9555dfaf3a114c4139", qwenInt4LowRam.sha256)
+        assertEquals(1280, qwenInt4LowRam.contextTokens)
+        assertEquals(4, qwenInt4LowRam.minRamGb)
+        assertTrue(qwenInt4LowRam.disableThinking)
+
         val qwen4Bit = ModelCatalog.QWEN_06_4BIT
         assertEquals("qwen3-0.6b-w4a32", qwen4Bit.id)
         assertEquals("Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm", qwen4Bit.fileName)
@@ -64,12 +73,16 @@ class ModelCatalogTest {
     }
 
     @Test
-    fun catalog_modelsShareRequiredContextWindow() {
-        assertTrue(ModelCatalog.ALL.all { it.contextTokens == 4096 })
+    fun catalog_modelsDeclareVerifiedContextWindows() {
+        assertEquals(1280, ModelCatalog.QWEN_06_INT4_4GB.contextTokens)
+        assertEquals(4096, ModelCatalog.QWEN_06_4BIT.contextTokens)
+        assertEquals(4096, ModelCatalog.QWEN_06_INT8.contextTokens)
+        assertEquals(4096, ModelCatalog.GEMMA_4_E2B.contextTokens)
     }
 
     @Test
     fun byId_returnsMatchingModelOrNull() {
+        assertEquals(ModelCatalog.QWEN_06_INT4_4GB, ModelCatalog.byId("qwen3-0.6b-int4-4gb"))
         assertEquals(ModelCatalog.QWEN_06_INT8, ModelCatalog.byId("qwen3-0.6b-int8"))
         assertNotNull(ModelCatalog.byId("gemma-4-e2b-it"))
         assertNull(ModelCatalog.byId("missing-model"))

@@ -30,7 +30,8 @@ class LiteRtEngine(private val context: Context) {
         question: String
     ): String = mutex.withLock {
         withContext(Dispatchers.IO) {
-            val maxContext = 2048
+            val maxContext = PromptBudget.effectiveContextTokens(spec.contextTokens)
+            val maxOutput = PromptBudget.outputTokenLimit(spec.contextTokens)
             val active = engine
             val ready = if (active != null && loadedPath == file.absolutePath && loadedContext == maxContext && active.isInitialized()) {
                 active
@@ -57,7 +58,7 @@ class LiteRtEngine(private val context: Context) {
                 systemInstruction = Contents.of(systemPrompt),
                 initialMessages = initialMessages,
                 samplerConfig = SamplerConfig(topK = 40, topP = 0.9, temperature = 0.3, seed = 0),
-                maxOutputToken = 512,
+                maxOutputToken = maxOutput,
                 thinkingConfig = ThinkingConfig(enableThinking = !spec.disableThinking)
             )
             val conversation = ready.createConversation(conversationConfig)

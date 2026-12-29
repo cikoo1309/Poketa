@@ -86,12 +86,21 @@ data class FinanceSnapshot(
         return result
     }
 
-    fun toPromptText(compact: Boolean = false): String = buildString {
-        val categoryLimit = if (compact) COMPACT_LIST_LIMIT else Int.MAX_VALUE
-        val budgetLimit = if (compact) COMPACT_LIST_LIMIT else Int.MAX_VALUE
-        val goalLimit = if (compact) COMPACT_LIST_LIMIT else Int.MAX_VALUE
-        val billLimit = if (compact) COMPACT_LIST_LIMIT else Int.MAX_VALUE
-        val insightLimit = if (compact) COMPACT_INSIGHT_LIMIT else 6
+    fun toPromptText(compact: Boolean = false, shortContext: Boolean = false): String = buildString {
+        val listLimit = when {
+            shortContext -> SHORT_CONTEXT_LIST_LIMIT
+            compact -> COMPACT_LIST_LIMIT
+            else -> Int.MAX_VALUE
+        }
+        val insightLimit = when {
+            shortContext -> SHORT_CONTEXT_INSIGHT_LIMIT
+            compact -> COMPACT_INSIGHT_LIMIT
+            else -> 6
+        }
+        val categoryLimit = listLimit
+        val budgetLimit = listLimit
+        val goalLimit = listLimit
+        val billLimit = listLimit
         appendLine("Tanggal hari ini: ${DateFormats.formatDate(today)}")
         appendLine("Akun: ${inlinePromptText(accountName)} (saldo awal ${Money.format(openingBalance)})")
         appendLine("Saldo aktual: ${Money.format(actualBalance)}")
@@ -172,6 +181,8 @@ data class FinanceSnapshot(
     companion object {
         private const val COMPACT_LIST_LIMIT = 6
         private const val COMPACT_INSIGHT_LIMIT = 3
+        private const val SHORT_CONTEXT_LIST_LIMIT = 3
+        private const val SHORT_CONTEXT_INSIGHT_LIMIT = 2
     }
 }
 

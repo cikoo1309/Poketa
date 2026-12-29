@@ -22,6 +22,13 @@ class PromptBudgetTest {
         assertEquals(listOf("- [GOAL] Dana darurat"), fitted.memoryLines)
         assertEquals(history, fitted.history)
         assertFalse(fitted.truncated)
+
+        assertEquals(2048, PromptBudget.effectiveContextTokens(4096))
+        assertEquals(512, PromptBudget.outputTokenLimit(4096))
+        assertEquals(1536, PromptBudget.inputBudgetTokens(4096))
+        assertEquals(1280, PromptBudget.effectiveContextTokens(1280))
+        assertEquals(256, PromptBudget.outputTokenLimit(1280))
+        assertEquals(1024, PromptBudget.inputBudgetTokens(1280))
     }
 
     @Test
@@ -32,6 +39,12 @@ class PromptBudgetTest {
         assertTrue(fitted.memoryLines.isNotEmpty())
         assertTrue(fitted.memoryLines.size < lines.size)
         assertTrue(fitted.truncated)
+
+        val lowBudget = PromptBudget.inputBudgetTokens(1280)
+        val tight = PromptBudget.fit("sistem", lines, emptyList(), "tanya", lowBudget)
+        assertTrue(tight.memoryLines.isNotEmpty())
+        assertTrue(tight.memoryLines.size < fitted.memoryLines.size)
+        assertTrue(tight.truncated)
     }
 
     @Test
