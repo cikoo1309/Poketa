@@ -12,6 +12,10 @@ local.properties
 *.pem
 *.key
 *.crt
+*.env
+*.env.*
+config.json
+google-services.json
 
 # Android build outputs
 build/

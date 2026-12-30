@@ -28,9 +28,9 @@ android {
     signingConfigs {
         create("release") {
             storeFile = file("../poketa-alpha.keystore")
-            storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "9HTholN5220aahDbKX6PFV74xIVhpOEg"
+            storePassword = System.getenv("KEYSTORE_PASSWORD") ?: error("KEYSTORE_PASSWORD environment variable not set")
             keyAlias = "poketa-alpha-release"
-            keyPassword = System.getenv("KEYSTORE_PASSWORD") ?: "9HTholN5220aahDbKX6PFV74xIVhpOEg"
+            keyPassword = System.getenv("KEYSTORE_PASSWORD") ?: error("KEYSTORE_PASSWORD environment variable not set")
         }
     }
 
