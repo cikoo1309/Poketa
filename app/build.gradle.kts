@@ -28,9 +28,9 @@ android {
     signingConfigs {
         create("release") {
             storeFile = file("../poketa-alpha.keystore")
-            storePassword = System.getenv("KEYSTORE_PASSWORD") ?: error("KEYSTORE_PASSWORD environment variable not set")
+            storePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
             keyAlias = "poketa-alpha-release"
-            keyPassword = System.getenv("KEYSTORE_PASSWORD") ?: error("KEYSTORE_PASSWORD environment variable not set")
+            keyPassword = System.getenv("KEY_PASSWORD") ?: System.getenv("KEYSTORE_PASSWORD") ?: ""
         }
     }
 
@@ -47,6 +47,26 @@ android {
                 "proguard-rules.pro"
             )
             signingConfig = signingConfigs.getByName("release")
+        }
+    }
+
+    tasks.withType<com.android.build.gradle.tasks.PackageApplication>().configureEach {
+        if (name.contains("Release", true)) {
+            doFirst {
+                val signingConfig = signingConfigs.getByName("release")
+                val storePassword = signingConfig.storePassword
+                val keyPassword = signingConfig.keyPassword
+                if (storePassword.isNullOrEmpty()) {
+                    throw GradleException("KEYSTORE_PASSWORD environment variable is required for Release builds")
+                }
+                if (keyPassword.isNullOrEmpty()) {
+                    throw GradleException("KEY_PASSWORD (or KEYSTORE_PASSWORD) environment variable is required for Release builds")
+                }
+                val storeFile = signingConfig.storeFile
+                if (storeFile == null || !storeFile.exists()) {
+                    throw GradleException("Release keystore not found at: ${storeFile?.absolutePath}")
+                }
+            }
         }
     }
 
