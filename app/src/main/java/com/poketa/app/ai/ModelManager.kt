@@ -273,7 +273,7 @@ class ModelManager(private val context: Context) {
                     part.delete()
                     _downloadState.value = DownloadState(
                         modelId = spec.id,
-                        error = "Unduhan gagal: ${e.message ?: "gangguan jaringan"}. Periksa koneksi internet lalu coba lagi."
+                        error = "${e.message ?: "Gangguan jaringan"}. Periksa koneksi internet lalu coba lagi."
                     )
                 }
             }

@@ -243,7 +243,7 @@ class ModelManagerTest {
             assertNull(state.message)
             assertEquals(model.id, state.modelId)
             val error = requireNotNull(state.error)
-            assertTrue(error.startsWith("Unduhan gagal: "))
+            assertFalse(error.startsWith("Unduhan gagal: "))
             assertTrue(error.endsWith(". Periksa koneksi internet lalu coba lagi."))
             assertFalse(manager.fileFor(model).exists())
             assertFalse(partFile(model).exists())
