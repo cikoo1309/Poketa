@@ -16,12 +16,21 @@ android {
         applicationId = "com.poketa.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 9
+        versionName = "0.9.0-alpha.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
+        }
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = file("../poketa-alpha.keystore")
+            storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "9HTholN5220aahDbKX6PFV74xIVhpOEg"
+            keyAlias = "poketa-alpha-release"
+            keyPassword = System.getenv("KEYSTORE_PASSWORD") ?: "9HTholN5220aahDbKX6PFV74xIVhpOEg"
         }
     }
 
@@ -37,6 +46,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
