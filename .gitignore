@@ -5,6 +5,7 @@ UX.md
 .agents/
 .claude/
 skills-lock.json
+.snapshots/
 
 # Private/sensitive data
 *.keystore
