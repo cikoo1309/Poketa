@@ -1,6 +1,10 @@
 # Poketa spec & AI instructions
 poketa.md
 RELEASE_NOTES_ALPHA.md
+UX.md
+.agents/
+.claude/
+skills-lock.json
 
 # Private/sensitive data
 *.keystore

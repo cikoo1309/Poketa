@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -128,14 +130,18 @@ private fun MemoryStatePill(state: MemoryState) {
 }
 
 @Composable
-fun MemoryScreen(vm: PoketaViewModel, onBack: () -> Unit, onOpenAssistant: () -> Unit) {
+fun MemoryScreen(
+    vm: PoketaViewModel,
+    onBack: () -> Unit,
+    onOpenAssistant: () -> Unit
+) {
     val items = vm.memoryItems.collectAsState().value
     val proposals = vm.proposals.collectAsState().value
     val preferences = vm.memoryPreferences.collectAsState().value
     val summaries = vm.memorySummaries.collectAsState().value
     val events = vm.memoryEvents.collectAsState().value
     val feedback = rememberFeedback()
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     val pending = remember(proposals) { proposals.filter { it.state == ProposalState.PENDING } }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -198,6 +204,7 @@ private fun MemoryListTab(vm: PoketaViewModel, items: List<MemoryItemEntity>, su
             .sortedWith(compareByDescending<MemoryItemEntity> { it.pinned }.thenByDescending { it.updatedAt })
             .groupBy { it.type }
     }
+    val listState = rememberLazyListState()
 
     if (items.isEmpty()) {
         EmptyState(
@@ -210,6 +217,7 @@ private fun MemoryListTab(vm: PoketaViewModel, items: List<MemoryItemEntity>, su
     }
 
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -244,7 +252,11 @@ private fun MemoryListTab(vm: PoketaViewModel, items: List<MemoryItemEntity>, su
                     modifier = Modifier.padding(top = 8.dp)
                 )
             }
-            items(groupItems, key = { it.id }) { item ->
+            items(
+                groupItems,
+                key = { it.id },
+                contentType = { it.type.ordinal }
+            ) { item ->
                 val isExpanded = expanded[item.id] == true
                 LaunchedEffect(isExpanded) {
                     if (isExpanded && evidence[item.id] == null) {
@@ -386,6 +398,7 @@ private fun ProposalsTab(
 ) {
     val feedback = rememberFeedback()
     var editing by remember { mutableStateOf<MemoryProposalEntity?>(null) }
+    val listState = rememberLazyListState()
 
     if (pending.isEmpty()) {
         EmptyState(
@@ -404,6 +417,7 @@ private fun ProposalsTab(
     }
 
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -415,7 +429,11 @@ private fun ProposalsTab(
                 color = PoketaPalette.inkSoft
             )
         }
-        items(pending, key = { it.id }) { proposal ->
+        items(
+            pending,
+            key = { it.id },
+            contentType = { it.type.ordinal }
+        ) { proposal ->
             PoketaCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Pill(memoryTypeLabel(proposal.type), PoketaPalette.limeSoft, content = PoketaPalette.limeDeep)

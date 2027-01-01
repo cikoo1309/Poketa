@@ -197,7 +197,11 @@ fun AssistantScreen(vm: PoketaViewModel, onOpenMemory: () -> Unit, onOpenModels:
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(chat, key = { it.id }) { message ->
+                items(
+                    chat,
+                    key = { it.id },
+                    contentType = { if (it.fromUser) 0 else if (it.pending) 2 else 1 }
+                ) { message ->
                     ChatBubble(message)
                 }
             }

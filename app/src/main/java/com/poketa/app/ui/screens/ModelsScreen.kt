@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -59,8 +60,10 @@ fun ModelsScreen(vm: PoketaViewModel, onBack: () -> Unit) {
     val activeSpec = remember(settings.aiBackend, statuses) { manager.activeSpec(settings.aiBackend) }
     val backendOptions = remember(statuses) { listOf("auto", "local") + statuses.filter { it.installed }.map { it.spec.id } }
     var deleting by remember { mutableStateOf<ModelSpec?>(null) }
+    val listState = rememberLazyListState()
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 28.dp)
     ) {
@@ -126,7 +129,11 @@ fun ModelsScreen(vm: PoketaViewModel, onBack: () -> Unit) {
                 )
             }
         }
-        items(statuses, key = { it.spec.id }) { status ->
+        items(
+            statuses,
+            key = { it.spec.id },
+            contentType = { it.spec.id.hashCode() }
+        ) { status ->
             val spec = status.spec
             val isThisDownloading = download.active && download.modelId == spec.id
             val isOtherDownloading = download.active && download.modelId != spec.id

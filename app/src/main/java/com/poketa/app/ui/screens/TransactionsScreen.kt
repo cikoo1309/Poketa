@@ -1,6 +1,7 @@
 package com.poketa.app.ui.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,9 +18,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -31,6 +34,12 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -60,8 +69,10 @@ import com.poketa.app.ui.PoketaViewModel
 import com.poketa.app.ui.components.AmountField
 import com.poketa.app.ui.components.ConfirmDialog
 import com.poketa.app.ui.components.EmptyState
+import com.poketa.app.ui.components.LocalAppSnackbarHostState
 import com.poketa.app.ui.components.PoketaDatePickerDialog
 import com.poketa.app.ui.components.PoketaDropdown
+import com.poketa.app.ui.components.PoketaSnackbarHost
 import com.poketa.app.ui.components.PoketaTextField
 import com.poketa.app.ui.components.PrimaryButton
 import com.poketa.app.ui.components.SecondaryButton
@@ -79,8 +90,8 @@ fun TransactionsScreen(vm: PoketaViewModel) {
     val transactions = vm.transactions.collectAsState().value
     val categories = vm.categories.collectAsState().value
     val feedback = rememberFeedback()
-    var search by remember { mutableStateOf("") }
-    var filter by remember { mutableIntStateOf(0) }
+    var search by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableIntStateOf(0) }
     var sheetOpen by remember { mutableStateOf(false) }
     var editingId by remember { mutableStateOf<Long?>(null) }
     val categoryNames = remember(categories) { categories.associate { it.id to it.name } }
@@ -101,8 +112,9 @@ fun TransactionsScreen(vm: PoketaViewModel) {
         }
     }
     val grouped = remember(filtered) { filtered.groupBy { it.date } }
+    val listState = rememberLazyListState()
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize().focusable()) {
         Column(modifier = Modifier.fillMaxSize()) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 4.dp),
@@ -142,6 +154,7 @@ fun TransactionsScreen(vm: PoketaViewModel) {
                 )
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -155,7 +168,11 @@ fun TransactionsScreen(vm: PoketaViewModel) {
                                 modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
                             )
                         }
-                        items(items, key = { it.id }) { tx ->
+                        items(
+                            items,
+                            key = { it.id },
+                            contentType = { it.type.ordinal }
+                        ) { tx ->
                             Box(
                                 modifier = Modifier
                                     .clip(MaterialTheme.shapes.medium)
@@ -250,21 +267,23 @@ private fun TransactionSheet(
     val options = remember(categories, expectedKind) { categories.filter { it.kind == expectedKind } }
     val selectedCategory = options.firstOrNull { it.id == categoryId }
 
+    val appSnackbarHostState = LocalAppSnackbarHostState.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = PoketaPalette.card,
         dragHandle = { BottomSheetDefaults.DragHandle(color = PoketaPalette.outlineSoft) }
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp)
-                .navigationBarsPadding()
-                .imePadding()
-        ) {
+        Box(modifier = Modifier.fillMaxWidth().focusable()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = if (appSnackbarHostState?.currentSnackbarData != null) 96.dp else 24.dp)
+                    .navigationBarsPadding()
+                    .imePadding()
+            ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = if (editing == null) "Catat Transaksi" else "Ubah Transaksi",
@@ -355,11 +374,31 @@ private fun TransactionSheet(
                 }
             )
             Spacer(Modifier.height(8.dp))
-            SecondaryButton(text = "Batal", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+                SecondaryButton(text = "Batal", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+            }
+            if (appSnackbarHostState != null) {
+                PoketaSnackbarHost(
+                    hostState = appSnackbarHostState,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .imePadding()
+                )
+            }
         }
     }
 
-    if (showDatePicker) {
+    AnimatedVisibility(
+        visible = showDatePicker,
+        enter = expandVertically(
+            expandFrom = Alignment.Top,
+            animationSpec = tween(250, easing = { t -> t * t })
+        ),
+        exit = shrinkVertically(
+            shrinkTowards = Alignment.Top,
+            animationSpec = tween(200, easing = { t -> t * t })
+        )
+    ) {
         PoketaDatePickerDialog(
             initial = date,
             title = "Tanggal transaksi",
@@ -370,15 +409,20 @@ private fun TransactionSheet(
             onDismiss = { showDatePicker = false }
         )
     }
-    if (confirmDelete && editing != null) {
+
+    AnimatedVisibility(
+        visible = confirmDelete && editing != null,
+        enter = fadeIn(animationSpec = tween(200)) + expandVertically(animationSpec = tween(250)),
+        exit = fadeOut(animationSpec = tween(150)) + shrinkVertically(animationSpec = tween(200))
+    ) {
         ConfirmDialog(
             title = "Hapus transaksi?",
-            text = "Transaksi ${Money.format(editing.amount)} akan dihapus permanen dari catatanmu.",
+            text = "Transaksi ${Money.format(editing?.amount ?: 0L)} akan dihapus permanen dari catatanmu.",
             confirmText = "Hapus",
             danger = true,
             onConfirm = {
                 confirmDelete = false
-                vm.deleteTransaction(editing.id) {
+                vm.deleteTransaction(editing?.id ?: 0L) {
                     feedback.success()
                     onDismiss()
                 }

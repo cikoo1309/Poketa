@@ -1,5 +1,12 @@
 package com.poketa.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -68,11 +76,15 @@ private fun parseEvidence(json: String): List<String> = runCatching {
 }.getOrDefault(emptyList())
 
 @Composable
-fun InsightsScreen(vm: PoketaViewModel, onBack: () -> Unit) {
+fun InsightsScreen(
+    vm: PoketaViewModel,
+    onBack: () -> Unit
+) {
     val insights = vm.insights.collectAsState().value
     val feedback = rememberFeedback()
     val expanded = remember { mutableStateMapOf<Long, Boolean>() }
     var dismissing by remember { mutableStateOf<InsightEntity?>(null) }
+    val listState = rememberLazyListState()
 
     Column(modifier = Modifier.fillMaxSize()) {
         PoketaTopBar(
@@ -101,6 +113,7 @@ fun InsightsScreen(vm: PoketaViewModel, onBack: () -> Unit) {
             )
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -112,7 +125,11 @@ fun InsightsScreen(vm: PoketaViewModel, onBack: () -> Unit) {
                         color = PoketaPalette.inkSoft
                     )
                 }
-                items(insights, key = { it.id }) { insight ->
+                items(
+                    insights,
+                    key = { it.id },
+                    contentType = { it.kind.ordinal }
+                ) { insight ->
                     val isExpanded = expanded[insight.id] == true
                     InsightDetailCard(
                         insight = insight,
@@ -204,7 +221,17 @@ private fun InsightDetailCard(
                 )
             }
         }
-        if (expanded) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(
+                expandFrom = Alignment.Top,
+                animationSpec = tween(300, easing = { t -> t * t })
+            ) + fadeIn(animationSpec = tween(250)),
+            exit = shrinkVertically(
+                shrinkTowards = Alignment.Top,
+                animationSpec = tween(200, easing = { t -> t * t })
+            ) + fadeOut(animationSpec = tween(150))
+        ) {
             Spacer(Modifier.height(8.dp))
             Column(
                 modifier = Modifier
@@ -212,6 +239,7 @@ private fun InsightDetailCard(
                     .clip(MaterialTheme.shapes.small)
                     .background(Color(0xFFF4F8EC))
                     .padding(12.dp)
+                    .animateContentSize(animationSpec = tween(300))
             ) {
                 Text("Bukti", style = MaterialTheme.typography.labelMedium, color = PoketaPalette.limeDeep, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))

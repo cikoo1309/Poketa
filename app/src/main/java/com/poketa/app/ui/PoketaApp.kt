@@ -25,13 +25,12 @@ import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -51,6 +50,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.poketa.app.ui.components.LocalAppSnackbarHostState
+import com.poketa.app.ui.components.PoketaSnackbarHost
 import com.poketa.app.ui.screens.AssistantScreen
 import com.poketa.app.ui.screens.BackupScreen
 import com.poketa.app.ui.screens.CategoriesScreen
@@ -111,122 +112,121 @@ fun PoketaApp(
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route
+    val snackbarFabClearance = when (route) {
+        "transactions", "plan/{tab}", "categories" -> 80.dp
+        else -> 0.dp
+    }
 
-    Scaffold(
-        containerColor = PoketaPalette.mint,
-        snackbarHost = {
-            SnackbarHost(hostState = snackbarHostState) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    shape = RoundedCornerShape(16.dp),
-                    containerColor = PoketaPalette.ink,
-                    contentColor = Color.White,
-                    actionColor = PoketaPalette.lime,
-                    dismissActionContentColor = Color(0xFFC9D2BD),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+    CompositionLocalProvider(LocalAppSnackbarHostState provides snackbarHostState) {
+        Scaffold(
+            containerColor = PoketaPalette.mint,
+            snackbarHost = {
+                PoketaSnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.padding(bottom = snackbarFabClearance)
                 )
+            },
+            bottomBar = {
+                if (isBottomRoute(route)) {
+                    PoketaBottomBar(
+                        currentRoute = route,
+                        onSelect = { target -> navigateBottom(navController, target) }
+                    )
+                }
             }
-        },
-        bottomBar = {
-            if (isBottomRoute(route)) {
-                PoketaBottomBar(
-                    currentRoute = route,
-                    onSelect = { target -> navigateBottom(navController, target) }
-                )
-            }
-        }
-    ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = if (startOnboarding) "onboarding" else "home",
-            modifier = Modifier.fillMaxSize().padding(innerPadding)
-        ) {
-            composable("onboarding") {
-                OnboardingScreen(
-                    vm = vm,
-                    onFinished = {
-                        navController.navigate("home") {
-                            popUpTo("onboarding") { inclusive = true }
-                            launchSingleTop = true
-                        }
-                    }
-                )
-            }
-            composable("home") {
-                DashboardScreen(
-                    vm = vm,
-                    onOpenInsights = { navController.navigate("insights") },
-                    onOpenTransactions = { navigateBottom(navController, "transactions") },
-                    onOpenAssistant = { navigateBottom(navController, "assistant") },
-                    onOpenMemory = { navController.navigate("memory") },
-                    onOpenPlanTab = { tab -> navigateBottom(navController, "plan/$tab") }
-                )
-            }
-            composable("transactions") { TransactionsScreen(vm) }
-            composable("assistant") {
-                AssistantScreen(
-                    vm = vm,
-                    onOpenMemory = { navController.navigate("memory") },
-                    onOpenModels = { navController.navigate("models") }
-                )
-            }
-            composable(
-                route = "plan/{tab}",
-                arguments = listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 })
-            ) { entry ->
-                val tab = entry.arguments?.getInt("tab") ?: 0
-                PlanScreen(
-                    vm = vm,
-                    tab = tab,
-                    onSelectTab = { newTab ->
-                        if (newTab != tab) {
-                            navController.navigate("plan/$newTab") {
-                                popUpTo("plan/{tab}") { inclusive = true }
+        ) { innerPadding ->
+            NavHost(
+                navController = navController,
+                startDestination = if (startOnboarding) "onboarding" else "home",
+                modifier = Modifier.fillMaxSize().padding(innerPadding)
+            ) {
+                composable("onboarding") {
+                    OnboardingScreen(
+                        vm = vm,
+                        onFinished = {
+                            navController.navigate("home") {
+                                popUpTo("onboarding") { inclusive = true }
                                 launchSingleTop = true
                             }
                         }
-                    }
-                )
-            }
-            composable("settings") {
-                SettingsScreen(
-                    vm = vm,
-                    onOpenCategories = { navController.navigate("categories") },
-                    onOpenBackup = { navController.navigate("backup") },
-                    onOpenModels = { navController.navigate("models") },
-                    onOpenMemory = { navController.navigate("memory") },
-                    onOpenInsights = { navController.navigate("insights") },
-                    onDataWiped = {
-                        navController.navigate("onboarding") {
-                            popUpTo(navController.graph.id) { inclusive = true }
-                            launchSingleTop = true
+                    )
+                }
+                composable("home") {
+                    DashboardScreen(
+                        vm = vm,
+                        onOpenInsights = { navController.navigate("insights") },
+                        onOpenTransactions = { navigateBottom(navController, "transactions") },
+                        onOpenAssistant = { navigateBottom(navController, "assistant") },
+                        onOpenMemory = { navController.navigate("memory") },
+                        onOpenPlanTab = { tab -> navigateBottom(navController, "plan/$tab") }
+                    )
+                }
+                composable("transactions") { TransactionsScreen(vm = vm) }
+                composable("assistant") {
+                    AssistantScreen(
+                        vm = vm,
+                        onOpenMemory = { navController.navigate("memory") },
+                        onOpenModels = { navController.navigate("models") }
+                    )
+                }
+                composable(
+                    route = "plan/{tab}",
+                    arguments = listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 })
+                ) { entry ->
+                    val tab = entry.arguments?.getInt("tab") ?: 0
+                    PlanScreen(
+                        vm = vm,
+                        tab = tab,
+                        onSelectTab = { newTab ->
+                            if (newTab != tab) {
+                                navController.navigate("plan/$newTab") {
+                                    popUpTo("plan/{tab}") { inclusive = true }
+                                    launchSingleTop = true
+                                }
+                            }
                         }
-                    }
-                )
-            }
-            composable("insights") {
-                InsightsScreen(vm = vm, onBack = { navController.popBackStack() })
-            }
-            composable("memory") {
-                MemoryScreen(
-                    vm = vm,
-                    onBack = { navController.popBackStack() },
-                    onOpenAssistant = {
-                        navController.navigate("assistant") {
-                            popUpTo(navController.graph.findStartDestination().id)
-                            launchSingleTop = true
+                    )
+                }
+                composable("settings") {
+                    SettingsScreen(
+                        vm = vm,
+                        onOpenCategories = { navController.navigate("categories") },
+                        onOpenBackup = { navController.navigate("backup") },
+                        onOpenModels = { navController.navigate("models") },
+                        onOpenMemory = { navController.navigate("memory") },
+                        onOpenInsights = { navController.navigate("insights") },
+                        onDataWiped = {
+                            navController.navigate("onboarding") {
+                                popUpTo(navController.graph.id) { inclusive = true }
+                                launchSingleTop = true
+                            }
                         }
-                    }
-                )
-            }
-            composable("models") {
-                ModelsScreen(vm = vm, onBack = { navController.popBackStack() })
-            }
-            composable("categories") {
-                CategoriesScreen(vm = vm, onBack = { navController.popBackStack() })
-            }
-            composable("backup") {
-                BackupScreen(vm = vm, onBack = { navController.popBackStack() })
+                    )
+                }
+                composable("insights") {
+                    InsightsScreen(vm = vm, onBack = { navController.popBackStack() })
+                }
+                composable("memory") {
+                    MemoryScreen(
+                        vm = vm,
+                        onBack = { navController.popBackStack() },
+                        onOpenAssistant = {
+                            navController.navigate("assistant") {
+                                popUpTo(navController.graph.findStartDestination().id)
+                                launchSingleTop = true
+                            }
+                        }
+                    )
+                }
+                composable("models") {
+                    ModelsScreen(vm = vm, onBack = { navController.popBackStack() })
+                }
+                composable("categories") {
+                    CategoriesScreen(vm = vm, onBack = { navController.popBackStack() })
+                }
+                composable("backup") {
+                    BackupScreen(vm = vm, onBack = { navController.popBackStack() })
+                }
             }
         }
     }

@@ -46,6 +46,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -56,6 +59,7 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -580,6 +584,23 @@ fun PoketaDatePickerDialog(
 fun formatDateButton(date: LocalDate): String =
     date.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.forLanguageTag("id-ID")))
 
+val LocalAppSnackbarHostState = staticCompositionLocalOf<SnackbarHostState?> { null }
+
+@Composable
+fun PoketaSnackbarHost(hostState: SnackbarHostState, modifier: Modifier = Modifier) {
+    SnackbarHost(hostState = hostState, modifier = modifier) { data ->
+        Snackbar(
+            snackbarData = data,
+            shape = RoundedCornerShape(16.dp),
+            containerColor = PoketaPalette.ink,
+            contentColor = Color.White,
+            actionColor = PoketaPalette.lime,
+            dismissActionContentColor = Color(0xFFC9D2BD),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PoketaSheet(
@@ -590,6 +611,7 @@ fun PoketaSheet(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
     )
+    val appSnackbarHostState = LocalAppSnackbarHostState.current
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -598,15 +620,23 @@ fun PoketaSheet(
             androidx.compose.material3.BottomSheetDefaults.DragHandle(color = PoketaPalette.outlineSoft)
         }
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(androidx.compose.foundation.rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp)
-                .imePadding()
-        ) {
-            content()
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = if (appSnackbarHostState?.currentSnackbarData != null) 96.dp else 24.dp)
+                    .imePadding()
+            ) {
+                content()
+            }
+            if (appSnackbarHostState != null) {
+                PoketaSnackbarHost(
+                    hostState = appSnackbarHostState,
+                    modifier = Modifier.align(Alignment.BottomCenter).imePadding()
+                )
+            }
         }
     }
 }
