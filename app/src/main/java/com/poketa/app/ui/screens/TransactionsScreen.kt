@@ -198,7 +198,7 @@ fun TransactionsScreen(vm: PoketaViewModel) {
             containerColor = PoketaPalette.ink,
             contentColor = PoketaPalette.lime,
             shape = RoundedCornerShape(50),
-            icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+            icon = { Icon(Icons.Rounded.Add, contentDescription = "Tambah transaksi") },
             text = { Text("Catat", fontWeight = FontWeight.SemiBold) },
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 20.dp)
         )

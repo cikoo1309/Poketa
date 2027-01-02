@@ -94,7 +94,7 @@ class TransactionsScreenTest {
                 }
             }
             waitForText("Transaksi")
-            composeRule.onNodeWithText("Catat", useUnmergedTree = true).performClick()
+            composeRule.onNodeWithContentDescription("Tambah transaksi").performClick()
             waitForText("Catat Transaksi")
 
             composeRule.onNodeWithText("Nominal").performTextInput("12345")
@@ -201,7 +201,7 @@ class TransactionsScreenTest {
                 }
             }
             waitForText("Transaksi")
-            composeRule.onNodeWithText("Catat", useUnmergedTree = true).performClick()
+            composeRule.onNodeWithContentDescription("Tambah transaksi").performClick()
             waitForText("Catat Transaksi")
             waitForText(todayLabel)
 
