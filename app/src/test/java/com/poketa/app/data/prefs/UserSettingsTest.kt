@@ -16,6 +16,7 @@ class UserSettingsTest {
     fun storedValues_mapAllFields() {
         val prefs = preferencesOf(
             UserSettingsKeys.onboardingCompleted to true,
+            UserSettingsKeys.themeMode to "dark",
             UserSettingsKeys.soundEnabled to false,
             UserSettingsKeys.soundVolume to 0.25f,
             UserSettingsKeys.hapticsEnabled to false,
@@ -40,6 +41,7 @@ class UserSettingsTest {
 
         val expected = UserSettings(
             onboardingCompleted = true,
+            themeMode = ThemeMode.DARK,
             soundEnabled = false,
             soundVolume = 0.25f,
             hapticsEnabled = false,
@@ -88,6 +90,12 @@ class UserSettingsTest {
     fun soundVolume_belowRangeIsCoercedToZero() {
         val mapped = preferencesOf(UserSettingsKeys.soundVolume to -0.5f).toUserSettings()
         assertEquals(0f, mapped.soundVolume, 0f)
+    }
+
+    @Test
+    fun unknownThemeMode_fallsBackToSystem() {
+        val mapped = preferencesOf(UserSettingsKeys.themeMode to "sepia").toUserSettings()
+        assertEquals(ThemeMode.SYSTEM, mapped.themeMode)
     }
 
     @Test

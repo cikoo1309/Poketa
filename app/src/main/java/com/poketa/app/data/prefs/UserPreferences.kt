@@ -13,8 +13,20 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 
+enum class ThemeMode(val key: String) {
+    SYSTEM("system"),
+    LIGHT("light"),
+    DARK("dark");
+
+    companion object {
+        fun fromKey(key: String?): ThemeMode =
+            entries.firstOrNull { it.key == key } ?: SYSTEM
+    }
+}
+
 data class UserSettings(
     val onboardingCompleted: Boolean = false,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val soundEnabled: Boolean = true,
     val soundVolume: Float = 0.7f,
     val hapticsEnabled: Boolean = true,
@@ -58,6 +70,7 @@ class UserPreferences(private val context: Context) {
     suspend fun resetAll() = edit { it.clear() }
 
     suspend fun setOnboardingCompleted(value: Boolean) = edit { it[UserSettingsKeys.onboardingCompleted] = value }
+    suspend fun setThemeMode(value: ThemeMode) = edit { it[UserSettingsKeys.themeMode] = value.key }
     suspend fun setSoundEnabled(value: Boolean) = edit { it[UserSettingsKeys.soundEnabled] = value }
     suspend fun setSoundVolume(value: Float) = edit { it[UserSettingsKeys.soundVolume] = value.coerceIn(0f, 1f) }
     suspend fun setHapticsEnabled(value: Boolean) = edit { it[UserSettingsKeys.hapticsEnabled] = value }

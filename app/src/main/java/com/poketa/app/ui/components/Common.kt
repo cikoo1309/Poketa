@@ -3,10 +3,13 @@ package com.poketa.app.ui.components
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.View
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,11 +18,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -32,9 +39,11 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -42,6 +51,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -49,7 +59,6 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -58,12 +67,17 @@ import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -74,10 +88,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.poketa.app.R
-import com.poketa.app.core.util.DateFormats
 import com.poketa.app.ui.sound.SoundPlayer
 import com.poketa.app.ui.theme.LocalUiEffects
-import com.poketa.app.ui.theme.PoketaPalette
+import com.poketa.app.ui.theme.PoketaMotion
+import com.poketa.app.ui.theme.PoketaSpacing
+import com.poketa.app.ui.theme.PoketaTheme
+import com.poketa.app.ui.theme.UiEffects
+import com.poketa.app.ui.theme.poketaPressScale
+import com.poketa.app.ui.theme.rememberMotionEnabled
+import com.poketa.app.ui.theme.tabular
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -86,7 +105,7 @@ import java.util.Locale
 
 class Feedback(
     private val view: View,
-    private val effects: com.poketa.app.ui.theme.UiEffects,
+    private val effects: UiEffects,
     private val context: android.content.Context
 ) {
     fun tap() {
@@ -133,19 +152,28 @@ fun rememberFeedback(): Feedback {
 @Composable
 fun PoketaCard(
     modifier: Modifier = Modifier,
-    containerColor: Color = PoketaPalette.card,
+    containerColor: Color = PoketaTheme.colors.card,
     onClick: (() -> Unit)? = null,
-    contentPadding: PaddingValues = PaddingValues(16.dp),
+    contentPadding: PaddingValues = PaddingValues(PoketaSpacing.lg),
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val colors = PoketaTheme.colors
     val shape = MaterialTheme.shapes.medium
+    val borderColor = if (containerColor == colors.card) colors.cardBorder else Color.Transparent
     val base = modifier
         .fillMaxWidth()
         .clip(shape)
         .background(containerColor)
-        .border(1.dp, PoketaPalette.outlineSoft, shape)
+        .then(if (borderColor != Color.Transparent) Modifier.border(1.dp, borderColor, shape) else Modifier)
     if (onClick != null) {
-        Column(modifier = base.clickable(onClick = onClick).padding(contentPadding), content = content)
+        val interactionSource = remember { MutableInteractionSource() }
+        Column(
+            modifier = base
+                .poketaPressScale(interactionSource)
+                .clickable(interactionSource = interactionSource, indication = androidx.compose.material3.ripple(), onClick = onClick)
+                .padding(contentPadding),
+            content = content
+        )
     } else {
         Column(modifier = base.padding(contentPadding), content = content)
     }
@@ -158,21 +186,39 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: (@Compos
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(text = text, style = MaterialTheme.typography.titleMedium, color = PoketaPalette.ink)
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleMedium,
+            color = PoketaTheme.colors.ink,
+            modifier = Modifier.weight(1f, fill = false),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
         trailing?.invoke()
     }
 }
 
 @Composable
-fun Pill(text: String, container: Color, modifier: Modifier = Modifier, content: Color = PoketaPalette.ink) {
+fun Pill(
+    text: String,
+    container: Color,
+    modifier: Modifier = Modifier,
+    content: Color = PoketaTheme.colors.ink
+) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(50))
             .background(container)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = PoketaSpacing.md, vertical = PoketaSpacing.xs),
         contentAlignment = Alignment.Center
     ) {
-        Text(text = text, style = MaterialTheme.typography.labelSmall, color = content, maxLines = 1)
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = content,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -184,24 +230,30 @@ fun PrimaryButton(
     enabled: Boolean = true,
     icon: ImageVector? = null
 ) {
+    val colors = PoketaTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().height(52.dp),
+        interactionSource = interactionSource,
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .poketaPressScale(interactionSource, enabled),
         shape = MaterialTheme.shapes.large,
         colors = ButtonDefaults.buttonColors(
-            containerColor = PoketaPalette.lime,
-            contentColor = PoketaPalette.ink,
-            disabledContainerColor = Color(0xFFDDE3D2),
-            disabledContentColor = Color(0xFF8A9283)
+            containerColor = colors.lime,
+            contentColor = colors.onLime,
+            disabledContainerColor = colors.disabledContainer,
+            disabledContentColor = colors.disabledContent
         ),
-        contentPadding = PaddingValues(horizontal = 20.dp)
+        contentPadding = PaddingValues(horizontal = PoketaSpacing.xl, vertical = PoketaSpacing.md)
     ) {
         if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(PoketaSpacing.sm))
         }
-        Text(text, style = MaterialTheme.typography.labelLarge)
+        Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
     }
 }
 
@@ -214,37 +266,65 @@ fun SecondaryButton(
     icon: ImageVector? = null,
     danger: Boolean = false
 ) {
+    val colors = PoketaTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(48.dp),
+        interactionSource = interactionSource,
+        modifier = modifier
+            .heightIn(min = PoketaSpacing.minTouchTarget)
+            .poketaPressScale(interactionSource, enabled),
         shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, if (danger) PoketaPalette.danger.copy(alpha = 0.5f) else PoketaPalette.outlineSoft),
+        border = BorderStroke(
+            1.dp,
+            if (danger) colors.danger.copy(alpha = 0.55f) else colors.cardBorder
+        ),
         colors = ButtonDefaults.outlinedButtonColors(
-            contentColor = if (danger) PoketaPalette.danger else PoketaPalette.ink
-        )
+            contentColor = if (danger) colors.danger else colors.ink
+        ),
+        contentPadding = PaddingValues(horizontal = PoketaSpacing.lg, vertical = PoketaSpacing.sm)
     ) {
         if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(PoketaSpacing.xs + 2.dp))
         }
-        Text(text, style = MaterialTheme.typography.labelMedium)
+        Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
 fun SmallAddButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.height(36.dp),
-        shape = RoundedCornerShape(50),
-        colors = ButtonDefaults.buttonColors(containerColor = PoketaPalette.ink, contentColor = PoketaPalette.lime),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
+    val colors = PoketaTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .heightIn(min = PoketaSpacing.minTouchTarget)
+            .poketaPressScale(interactionSource, enabled)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
     ) {
-        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(text, style = MaterialTheme.typography.labelMedium)
+        Button(
+            onClick = onClick,
+            enabled = enabled,
+            interactionSource = interactionSource,
+            modifier = Modifier.heightIn(min = 36.dp),
+            shape = RoundedCornerShape(50),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = colors.ink,
+                contentColor = if (colors.isDark) colors.onLime else colors.lime
+            ),
+            contentPadding = PaddingValues(horizontal = PoketaSpacing.md, vertical = 0.dp)
+        ) {
+            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(PoketaSpacing.xs))
+            Text(text, style = MaterialTheme.typography.labelMedium)
+        }
     }
 }
 
@@ -253,30 +333,55 @@ fun PoketaTopBar(
     title: String,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    useGlass: Boolean = false,
+    applyStatusBarPadding: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (onBack != null) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali", tint = PoketaPalette.ink)
+    val colors = PoketaTheme.colors
+    val rowContent: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (applyStatusBarPadding) Modifier.statusBarsPadding() else Modifier)
+                .padding(horizontal = PoketaSpacing.sm, vertical = PoketaSpacing.xs + 2.dp)
+                .heightIn(min = PoketaSpacing.minTouchTarget),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (onBack != null) {
+                IconButton(onClick = onBack, modifier = Modifier.size(PoketaSpacing.minTouchTarget)) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Kembali",
+                        tint = colors.ink
+                    )
+                }
+            } else {
+                Spacer(Modifier.width(PoketaSpacing.md))
             }
-        } else {
-            Spacer(Modifier.width(12.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.ink,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            actions()
         }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            color = PoketaPalette.ink,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        actions()
+    }
+
+    if (useGlass) {
+        GlassSurface(
+            modifier = modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp),
+            shadowElevation = 4.dp
+        ) {
+            rowContent()
+        }
+    } else {
+        Box(modifier = modifier.fillMaxWidth()) {
+            rowContent()
+        }
     }
 }
 
@@ -289,22 +394,28 @@ fun EmptyState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null
 ) {
+    val colors = PoketaTheme.colors
     Column(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = PoketaSpacing.xxl, vertical = PoketaSpacing.xxxl - 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
-            modifier = Modifier.size(64.dp).clip(CircleShape).background(PoketaPalette.limeSoft),
+            modifier = Modifier
+                .size(64.dp)
+                .clip(CircleShape)
+                .background(colors.limeSoft),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = PoketaPalette.inkSoft, modifier = Modifier.size(30.dp))
+            Icon(icon, contentDescription = null, tint = colors.limeDeep, modifier = Modifier.size(30.dp))
         }
-        Spacer(Modifier.height(12.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium, color = PoketaPalette.ink, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(4.dp))
-        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(PoketaSpacing.md))
+        Text(title, style = MaterialTheme.typography.titleMedium, color = colors.ink, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(PoketaSpacing.xs))
+        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.inkSoft, textAlign = TextAlign.Center)
         if (actionLabel != null && onAction != null) {
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(PoketaSpacing.lg))
             SecondaryButton(text = actionLabel, onClick = onAction)
         }
     }
@@ -320,19 +431,26 @@ fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colors = PoketaTheme.colors
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = PoketaPalette.card,
+        containerColor = colors.glassStrongFallback,
         shape = MaterialTheme.shapes.large,
-        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
-        text = { Text(text, style = MaterialTheme.typography.bodyMedium) },
+        title = { Text(title, style = MaterialTheme.typography.titleLarge, color = colors.ink) },
+        text = { Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.inkSoft) },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(confirmText, color = if (danger) PoketaPalette.danger else PoketaPalette.limeDeep, fontWeight = FontWeight.SemiBold)
+            TextButton(onClick = onConfirm, modifier = Modifier.heightIn(min = PoketaSpacing.minTouchTarget)) {
+                Text(
+                    confirmText,
+                    color = if (danger) colors.danger else colors.limeDeep,
+                    style = MaterialTheme.typography.labelLarge
+                )
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(dismissText, color = PoketaPalette.inkSoft) }
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = PoketaSpacing.minTouchTarget)) {
+                Text(dismissText, color = colors.inkSoft, style = MaterialTheme.typography.labelLarge)
+            }
         }
     )
 }
@@ -341,10 +459,19 @@ fun ConfirmDialog(
 fun PoketaProgressBar(
     fraction: Float,
     modifier: Modifier = Modifier,
-    color: Color = PoketaPalette.limeDeep,
-    track: Color = Color(0xFFE3EAD6),
+    color: Color = PoketaTheme.colors.limeDeep,
+    track: Color = PoketaTheme.colors.track,
     height: Dp = 10.dp
 ) {
+    val clamped = fraction.coerceIn(0f, 1f)
+    val motionEnabled = rememberMotionEnabled(pauseWhenAiBusy = true)
+    val animatedFraction by animateFloatAsState(
+        targetValue = clamped,
+        animationSpec = PoketaMotion.enterTween(
+            durationMs = if (motionEnabled) PoketaMotion.PROGRESS_DURATION_MS else 0
+        ),
+        label = "progress-fill"
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -354,8 +481,12 @@ fun PoketaProgressBar(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                .height(height)
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .graphicsLayer {
+                    scaleX = animatedFraction
+                    transformOrigin = TransformOrigin(0f, 0.5f)
+                }
                 .clip(RoundedCornerShape(50))
                 .background(color)
         )
@@ -369,31 +500,47 @@ fun SegmentedTabs(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = PoketaTheme.colors
+    val motionEnabled = rememberMotionEnabled()
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(50))
-            .background(Color(0xFFE7EEDC))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+            .background(colors.segmentedTrack)
+            .border(1.dp, colors.cardBorder.copy(alpha = 0.6f), RoundedCornerShape(50))
+            .padding(PoketaSpacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(PoketaSpacing.xs)
     ) {
         options.forEachIndexed { index, option ->
             val selected = index == selectedIndex
+            val bgColor by animateColorAsState(
+                targetValue = if (selected) colors.card else Color.Transparent,
+                animationSpec = PoketaMotion.enterTween(if (motionEnabled) 220 else 0),
+                label = "tab-bg"
+            )
+            val txtColor by animateColorAsState(
+                targetValue = if (selected) colors.ink else colors.inkSoft,
+                animationSpec = PoketaMotion.enterTween(if (motionEnabled) 220 else 0),
+                label = "tab-text"
+            )
             Box(
                 modifier = Modifier
                     .weight(1f)
+                    .heightIn(min = 42.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(if (selected) PoketaPalette.card else Color.Transparent)
+                    .background(bgColor)
                     .clickable { onSelect(index) }
-                    .padding(vertical = 9.dp),
+                    .padding(horizontal = PoketaSpacing.xs, vertical = PoketaSpacing.sm),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = option,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (selected) PoketaPalette.ink else PoketaPalette.inkSoft,
+                    color = txtColor,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1
+                    maxLines = 2,
+                    textAlign = TextAlign.Center,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -401,17 +548,24 @@ fun SegmentedTabs(
 }
 
 val poketaFieldColors: TextFieldColors
-    @Composable get() = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = PoketaPalette.limeDeep,
-        unfocusedBorderColor = PoketaPalette.outlineSoft,
-        focusedLabelColor = PoketaPalette.limeDeep,
-        unfocusedLabelColor = PoketaPalette.inkSoft,
-        focusedContainerColor = PoketaPalette.card,
-        unfocusedContainerColor = PoketaPalette.card,
-        cursorColor = PoketaPalette.limeDeep,
-        focusedTextColor = PoketaPalette.ink,
-        unfocusedTextColor = PoketaPalette.ink
-    )
+    @Composable get() {
+        val colors = PoketaTheme.colors
+        return OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = colors.limeDeep,
+            unfocusedBorderColor = colors.cardBorder,
+            focusedLabelColor = colors.limeDeep,
+            unfocusedLabelColor = colors.inkSoft,
+            focusedContainerColor = colors.card,
+            unfocusedContainerColor = colors.card,
+            cursorColor = colors.limeDeep,
+            focusedTextColor = colors.ink,
+            unfocusedTextColor = colors.ink,
+            focusedPlaceholderColor = colors.inkSoft.copy(alpha = 0.7f),
+            unfocusedPlaceholderColor = colors.inkSoft.copy(alpha = 0.7f),
+            focusedLeadingIconColor = colors.limeDeep,
+            unfocusedLeadingIconColor = colors.inkSoft
+        )
+    }
 
 @Composable
 fun AmountField(
@@ -429,6 +583,7 @@ fun AmountField(
         },
         label = { Text(label) },
         prefix = { Text("Rp ") },
+        textStyle = MaterialTheme.typography.bodyLarge.tabular(),
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         shape = MaterialTheme.shapes.small,
@@ -470,18 +625,24 @@ fun <T> PoketaDropdown(
     modifier: Modifier = Modifier,
     placeholder: String = "Pilih"
 ) {
-    var expanded = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val colors = PoketaTheme.colors
+    var expanded by remember { mutableStateOf(false) }
     Column(modifier = modifier.fillMaxWidth()) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = PoketaPalette.inkSoft)
-        Spacer(Modifier.height(4.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = colors.inkSoft)
+        Spacer(Modifier.height(PoketaSpacing.xs))
         Box {
             OutlinedButton(
-                onClick = { expanded.value = true },
-                modifier = Modifier.fillMaxWidth().height(52.dp),
+                onClick = { expanded = true },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp),
                 shape = MaterialTheme.shapes.small,
-                border = BorderStroke(1.dp, PoketaPalette.outlineSoft),
-                colors = ButtonDefaults.outlinedButtonColors(containerColor = PoketaPalette.card, contentColor = PoketaPalette.ink),
-                contentPadding = PaddingValues(horizontal = 14.dp)
+                border = BorderStroke(1.dp, colors.cardBorder),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = colors.card,
+                    contentColor = colors.ink
+                ),
+                contentPadding = PaddingValues(horizontal = PoketaSpacing.md + 2.dp)
             ) {
                 Text(
                     text = selected?.let(optionLabel) ?: placeholder,
@@ -491,21 +652,34 @@ fun <T> PoketaDropdown(
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMedium
                 )
-                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = PoketaPalette.inkSoft)
+                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = colors.inkSoft)
             }
             DropdownMenu(
-                expanded = expanded.value,
-                onDismissRequest = { expanded.value = false },
-                containerColor = PoketaPalette.card
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                containerColor = colors.card
             ) {
                 options.forEach { option ->
                     DropdownMenuItem(
-                        text = { Text(optionLabel(option), style = MaterialTheme.typography.bodyMedium) },
+                        text = {
+                            Text(
+                                optionLabel(option),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.ink
+                            )
+                        },
                         trailingIcon = {
-                            if (option == selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = PoketaPalette.limeDeep, modifier = Modifier.size(18.dp))
+                            if (option == selected) {
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = colors.limeDeep,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         },
                         onClick = {
-                            expanded.value = false
+                            expanded = false
                             onSelect(option)
                         }
                     )
@@ -524,26 +698,34 @@ fun SwitchRow(
     subtitle: String? = null,
     enabled: Boolean = true
 ) {
+    val colors = PoketaTheme.colors
     Row(
-        modifier = modifier.fillMaxWidth().padding(vertical = 6.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = PoketaSpacing.minTouchTarget)
+            .padding(vertical = PoketaSpacing.xs + 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = if (enabled) PoketaPalette.ink else Color(0xFF9AA192))
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (enabled) colors.ink else colors.disabledContent
+            )
             if (subtitle != null) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.inkSoft)
             }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(PoketaSpacing.md))
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             enabled = enabled,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = PoketaPalette.ink,
-                checkedTrackColor = PoketaPalette.lime,
-                uncheckedThumbColor = Color(0xFF8A9283),
-                uncheckedTrackColor = Color(0xFFE1E8D5),
+                checkedThumbColor = colors.onLime,
+                checkedTrackColor = colors.lime,
+                uncheckedThumbColor = colors.switchUncheckedThumb,
+                uncheckedTrackColor = colors.switchUncheckedTrack,
                 uncheckedBorderColor = Color.Transparent
             )
         )
@@ -558,45 +740,70 @@ fun PoketaDatePickerDialog(
     onDismiss: () -> Unit,
     title: String = "Pilih tanggal"
 ) {
+    val colors = PoketaTheme.colors
     val initialMillis = initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
     val state = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton(onClick = {
-                val millis = state.selectedDateMillis
-                if (millis != null) {
-                    onPick(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate())
-                } else {
-                    onDismiss()
-                }
-            }) { Text("Pilih", color = PoketaPalette.limeDeep, fontWeight = FontWeight.SemiBold) }
+            TextButton(
+                onClick = {
+                    val millis = state.selectedDateMillis
+                    if (millis != null) {
+                        onPick(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate())
+                    } else {
+                        onDismiss()
+                    }
+                },
+                modifier = Modifier.heightIn(min = PoketaSpacing.minTouchTarget)
+            ) {
+                Text("Pilih", color = colors.limeDeep, style = MaterialTheme.typography.labelLarge)
+            }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Batal", color = PoketaPalette.inkSoft) }
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = PoketaSpacing.minTouchTarget)
+            ) {
+                Text("Batal", color = colors.inkSoft, style = MaterialTheme.typography.labelLarge)
+            }
         },
-        colors = androidx.compose.material3.DatePickerDefaults.colors(containerColor = PoketaPalette.card)
+        colors = DatePickerDefaults.colors(containerColor = colors.glassStrongFallback)
     ) {
-        DatePicker(state = state, title = { Text(title, modifier = Modifier.padding(start = 24.dp, top = 16.dp), style = MaterialTheme.typography.titleMedium) })
+        DatePicker(
+            state = state,
+            title = {
+                Text(
+                    title,
+                    modifier = Modifier.padding(start = PoketaSpacing.xxl, top = PoketaSpacing.lg),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.ink
+                )
+            },
+            colors = DatePickerDefaults.colors(containerColor = colors.glassStrongFallback)
+        )
     }
 }
 
-fun formatDateButton(date: LocalDate): String =
-    date.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.forLanguageTag("id-ID")))
+private val dateButtonFormatter: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("d MMM yyyy", Locale.forLanguageTag("id-ID"))
+
+fun formatDateButton(date: LocalDate): String = date.format(dateButtonFormatter)
 
 val LocalAppSnackbarHostState = staticCompositionLocalOf<SnackbarHostState?> { null }
 
 @Composable
 fun PoketaSnackbarHost(hostState: SnackbarHostState, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
     SnackbarHost(hostState = hostState, modifier = modifier) { data ->
         Snackbar(
             snackbarData = data,
             shape = RoundedCornerShape(16.dp),
-            containerColor = PoketaPalette.ink,
-            contentColor = Color.White,
-            actionColor = PoketaPalette.lime,
-            dismissActionContentColor = Color(0xFFC9D2BD),
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+            containerColor = scheme.inverseSurface,
+            contentColor = scheme.inverseOnSurface,
+            actionColor = scheme.inversePrimary,
+            dismissActionContentColor = scheme.inverseOnSurface.copy(alpha = 0.78f),
+            modifier = Modifier.padding(horizontal = PoketaSpacing.md, vertical = PoketaSpacing.sm)
         )
     }
 }
@@ -607,34 +814,40 @@ fun PoketaSheet(
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val colors = PoketaTheme.colors
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
     )
     val appSnackbarHostState = LocalAppSnackbarHostState.current
-    androidx.compose.material3.ModalBottomSheet(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = PoketaPalette.card,
+        containerColor = colors.glassStrongFallback,
+        scrimColor = Color.Black.copy(alpha = if (colors.isDark) 0.56f else 0.36f),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = {
-            androidx.compose.material3.BottomSheetDefaults.DragHandle(color = PoketaPalette.outlineSoft)
+            BottomSheetDefaults.DragHandle(color = colors.cardBorder)
         }
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
+            // imePadding() placed BEFORE verticalScroll() so focused inputs stay above the keyboard.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(androidx.compose.foundation.rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = if (appSnackbarHostState?.currentSnackbarData != null) 96.dp else 24.dp)
                     .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = PoketaSpacing.xl)
+                    .padding(bottom = PoketaSpacing.xxl)
             ) {
                 content()
             }
             if (appSnackbarHostState != null) {
                 PoketaSnackbarHost(
                     hostState = appSnackbarHostState,
-                    modifier = Modifier.align(Alignment.BottomCenter).imePadding()
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .imePadding()
                 )
             }
         }

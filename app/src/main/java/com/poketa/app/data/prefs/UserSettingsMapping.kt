@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 
 internal object UserSettingsKeys {
     val onboardingCompleted = booleanPreferencesKey("onboarding_completed")
+    val themeMode = stringPreferencesKey("theme_mode")
     val soundEnabled = booleanPreferencesKey("sound_enabled")
     val soundVolume = floatPreferencesKey("sound_volume")
     val hapticsEnabled = booleanPreferencesKey("haptics_enabled")
@@ -34,6 +35,7 @@ internal object UserSettingsKeys {
 internal fun Preferences.toUserSettings(defaults: UserSettings = UserSettings()): UserSettings =
     UserSettings(
         onboardingCompleted = this[UserSettingsKeys.onboardingCompleted] ?: defaults.onboardingCompleted,
+        themeMode = this[UserSettingsKeys.themeMode]?.let(ThemeMode::fromKey) ?: defaults.themeMode,
         soundEnabled = this[UserSettingsKeys.soundEnabled] ?: defaults.soundEnabled,
         soundVolume = (this[UserSettingsKeys.soundVolume] ?: defaults.soundVolume).coerceIn(0f, 1f),
         hapticsEnabled = this[UserSettingsKeys.hapticsEnabled] ?: defaults.hapticsEnabled,
