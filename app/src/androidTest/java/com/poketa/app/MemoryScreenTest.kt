@@ -1,5 +1,7 @@
 package com.poketa.app
 
+import android.os.Process
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
@@ -79,9 +81,11 @@ class MemoryScreenTest {
     }
 
     private fun awaitAppInitialization(container: AppContainer) {
+        val processStartMillis =
+            System.currentTimeMillis() - SystemClock.uptimeMillis() + Process.getStartUptimeMillis()
         runBlocking {
             withTimeout(30_000) {
-                while (container.preferences.current().lastInsightScanEpochMillis <= 0L) {
+                while (container.preferences.current().lastInsightScanEpochMillis < processStartMillis) {
                     delay(50)
                 }
             }

@@ -139,7 +139,7 @@ fun CategoriesScreen(vm: PoketaViewModel, onBack: () -> Unit) {
             containerColor = PoketaPalette.ink,
             contentColor = PoketaPalette.lime,
             shape = RoundedCornerShape(50),
-            icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+            icon = { Icon(Icons.Rounded.Add, contentDescription = "Tambah kategori") },
             text = { Text("Kategori", fontWeight = FontWeight.SemiBold) },
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 16.dp)
         )

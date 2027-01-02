@@ -120,13 +120,13 @@ fun PlanScreen(vm: PoketaViewModel, tab: Int, onSelectTab: (Int) -> Unit) {
 }
 
 @Composable
-private fun TabFab(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun TabFab(text: String, contentDescription: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     ExtendedFloatingActionButton(
         onClick = onClick,
         containerColor = PoketaPalette.ink,
         contentColor = PoketaPalette.lime,
         shape = RoundedCornerShape(50),
-        icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+        icon = { Icon(Icons.Rounded.Add, contentDescription = contentDescription) },
         text = { Text(text, fontWeight = FontWeight.SemiBold) },
         modifier = modifier
     )
@@ -227,6 +227,7 @@ private fun BudgetsTab(vm: PoketaViewModel, modifier: Modifier = Modifier) {
         }
         TabFab(
             text = "Anggaran",
+            contentDescription = "Tambah anggaran",
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 16.dp),
             onClick = {
                 feedback.tap()
@@ -506,6 +507,7 @@ private fun GoalsTab(vm: PoketaViewModel, modifier: Modifier = Modifier) {
         }
         TabFab(
             text = "Target",
+            contentDescription = "Tambah target tabungan",
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 16.dp),
             onClick = {
                 feedback.tap()
@@ -906,6 +908,7 @@ private fun BillsTab(vm: PoketaViewModel, modifier: Modifier = Modifier) {
         }
         TabFab(
             text = "Tagihan",
+            contentDescription = "Tambah tagihan",
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 16.dp),
             onClick = {
                 feedback.tap()

@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -69,13 +70,6 @@ class PlanScreenTest {
         composeRule.waitUntil(timeoutMillis) {
             composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()
         }
-    }
-
-    private fun clickBottomMostText(text: String) {
-        val nodes = composeRule.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes()
-        assertTrue("No node with text $text", nodes.isNotEmpty())
-        val index = nodes.indices.maxBy { nodes[it].boundsInRoot.center.y }
-        composeRule.onAllNodesWithText(text, useUnmergedTree = true)[index].performClick()
     }
 
     private fun clickActionNearLabel(label: String, description: String) {
@@ -218,7 +212,7 @@ class PlanScreenTest {
                     PlanScreen(vm = vm, tab = 0, onSelectTab = {})
                 }
             }
-            clickBottomMostText("Anggaran")
+            composeRule.onNodeWithContentDescription("Tambah anggaran").performClick()
             waitForText("Buat Anggaran")
             composeRule.onNodeWithText("Pilih kategori").performClick()
             waitForText(categoryName)
@@ -287,7 +281,7 @@ class PlanScreenTest {
                     PlanScreen(vm = vm, tab = 1, onSelectTab = {})
                 }
             }
-            composeRule.onNodeWithText("Target", useUnmergedTree = true).performClick()
+            composeRule.onNodeWithContentDescription("Tambah target tabungan").performClick()
             waitForText("Buat Target Tabungan")
             composeRule.onNodeWithText("Nama target").performTextInput(goalName)
             composeRule.onNodeWithText("Jumlah target").performTextInput("100000")
@@ -356,8 +350,8 @@ class PlanScreenTest {
             }
             goalId = -1L
             contributionId = -1L
-            linkedTransactionId = null
             assertNull(runBlocking { db.savingsDao().getGoal(edited!!.id) })
+            assertNotNull(runBlocking { db.transactionDao().getById(linkedTransactionId!!) })
         } finally {
             runBlocking {
                 if (contributionId != -1L) {
@@ -409,7 +403,7 @@ class PlanScreenTest {
                     PlanScreen(vm = vm, tab = 2, onSelectTab = {})
                 }
             }
-            clickBottomMostText("Tagihan")
+            composeRule.onNodeWithContentDescription("Tambah tagihan").performClick()
             waitForText("Tambah Tagihan")
             composeRule.onNodeWithText("Ubah").performScrollTo().performClick()
             waitForText("Pilih")
@@ -670,7 +664,7 @@ class PlanScreenTest {
                     PlanScreen(vm = vm, tab = 1, onSelectTab = {})
                 }
             }
-            composeRule.onNodeWithText("Target", useUnmergedTree = true).performClick()
+            composeRule.onNodeWithContentDescription("Tambah target tabungan").performClick()
             waitForText("Buat Target Tabungan")
             composeRule.onNodeWithText("Nama target").performTextInput(goalName)
             composeRule.onNodeWithText("Jumlah target").performTextInput("200000")
@@ -762,7 +756,7 @@ class PlanScreenTest {
                     PlanScreen(vm = vm, tab = 2, onSelectTab = {})
                 }
             }
-            clickBottomMostText("Tagihan")
+            composeRule.onNodeWithContentDescription("Tambah tagihan").performClick()
             waitForText("Tambah Tagihan")
             waitForText(formatDateButton(today))
             composeRule.onNodeWithText("Ubah").performScrollTo().performClick()

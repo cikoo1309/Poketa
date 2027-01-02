@@ -46,13 +46,6 @@ class CategoriesScreenTest {
         }
     }
 
-    private fun clickBottomMostText(text: String) {
-        val nodes = composeRule.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes()
-        assertTrue("No node with text $text", nodes.isNotEmpty())
-        val index = nodes.indices.maxBy { nodes[it].boundsInRoot.center.y }
-        composeRule.onAllNodesWithText(text, useUnmergedTree = true)[index].performClick()
-    }
-
     private fun clickDeleteNearLabel(label: String) {
         val labels = composeRule.onAllNodesWithText(label, useUnmergedTree = true).fetchSemanticsNodes()
         assertTrue("No label $label", labels.isNotEmpty())
@@ -98,7 +91,7 @@ class CategoriesScreenTest {
                     .none { abs(it.boundsInRoot.center.y - defaultLabel.boundsInRoot.center.y) < 48f }
             )
 
-            clickBottomMostText("Kategori")
+            composeRule.onNodeWithContentDescription("Tambah kategori").performClick()
             waitForText("Tambah Kategori Pengeluaran")
             composeRule.onNodeWithText("Nama kategori").performTextInput(expenseName)
             Espresso.closeSoftKeyboard()
@@ -125,7 +118,7 @@ class CategoriesScreenTest {
 
             composeRule.onNode(hasText("Pemasukan") and hasClickAction()).performClick()
             waitForTextGone(expenseName)
-            clickBottomMostText("Kategori")
+            composeRule.onNodeWithContentDescription("Tambah kategori").performClick()
             waitForText("Tambah Kategori Pemasukan")
             composeRule.onNodeWithText("Nama kategori").performTextInput(incomeName)
             Espresso.closeSoftKeyboard()
